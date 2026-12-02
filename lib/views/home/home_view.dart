@@ -210,22 +210,34 @@ class HomeView extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: vm.status == AuthStatus.authenticating
-                  ? null
-                  : () => vm.signInWithGoogle(),
-              icon: vm.status == AuthStatus.authenticating
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.login, size: 18),
-              label: Text(
-                vm.status == AuthStatus.authenticating
-                    ? 'Conectando...'
-                    : 'Entrar com Google',
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: vm.status == AuthStatus.authenticating
+                      ? null
+                      : () => vm.signInWithGoogle(),
+                  icon: vm.status == AuthStatus.authenticating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.login, size: 18),
+                  label: Text(
+                    vm.status == AuthStatus.authenticating
+                        ? 'Conectando...'
+                        : 'Entrar com Google',
+                  ),
+                ),
+                if (vm.status == AuthStatus.authenticating)
+                  TextButton(
+                    onPressed: vm.cancelAuthentication,
+                    child: const Text('Cancelar'),
+                  ),
+              ],
             ),
           ],
         ),

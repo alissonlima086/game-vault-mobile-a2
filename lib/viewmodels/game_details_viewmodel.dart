@@ -7,6 +7,7 @@ class GameDetailsViewModel extends ChangeNotifier {
   final Game game;
   final IGameRepository repository;
   final IIgdbService? igdbService;
+  final bool Function()? isAuthenticatedCheck;
 
   LibraryEntry? _entry;
   GameStatus _selectedStatus = GameStatus.wishlist;
@@ -21,6 +22,7 @@ class GameDetailsViewModel extends ChangeNotifier {
     required this.game,
     required IGameRepository repo,
     this.igdbService,
+    this.isAuthenticatedCheck,
   })  : repository = repo {
     _loadStatus();
     _loadSimilarGames();
@@ -74,6 +76,12 @@ class GameDetailsViewModel extends ChangeNotifier {
 
   /// Salva ou atualiza o status do jogo na biblioteca.
   Future<bool> saveToLibrary({String? notes, int? rating}) async {
+    if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
+      _feedbackMessage = 'Você precisa estar logado para adicionar jogos à sua biblioteca.';
+      notifyListeners();
+      return false;
+    }
+
     _isSaving = true;
     _feedbackMessage = null;
     notifyListeners();
@@ -99,6 +107,11 @@ class GameDetailsViewModel extends ChangeNotifier {
 
   /// Remove o jogo da biblioteca.
   Future<bool> removeFromLibrary() async {
+    if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
+      _feedbackMessage = 'Você precisa estar logado para gerenciar sua biblioteca.';
+      notifyListeners();
+      return false;
+    }
     if (!isInLibrary) return false;
 
     _isSaving = true;

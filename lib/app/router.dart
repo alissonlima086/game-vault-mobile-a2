@@ -173,19 +173,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   bool _ownsSearchViewModel = false;
   bool _ownsLibraryViewModel = false;
   bool _ownsAuthViewModel = false;
+  bool _attachedAuthListener = false;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-
-    if (widget.selectedGame != null) {
-      _detailsViewModel = GameDetailsViewModel(
-        game: widget.selectedGame!,
-        repo: widget.gameRepository,
-        igdbService: widget.igdbService,
-      );
-    }
 
     if (widget.searchViewModel != null) {
       _searchViewModel = widget.searchViewModel!;
@@ -208,9 +201,21 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       _ownsAuthViewModel = true;
     }
 
-    if (_authViewModel != null) {
+    if (_authViewModel != null && (_ownsAuthViewModel || _ownsLibraryViewModel)) {
       _libraryViewModel.updateCurrentUser(_authViewModel!.currentUser?.id);
       _authViewModel!.addListener(_onAuthChanged);
+      _attachedAuthListener = true;
+    }
+
+    if (widget.selectedGame != null) {
+      _detailsViewModel = GameDetailsViewModel(
+        game: widget.selectedGame!,
+        repo: widget.gameRepository,
+        igdbService: widget.igdbService,
+        isAuthenticatedCheck: _authViewModel != null
+            ? () => _authViewModel!.isAuthenticated
+            : null,
+      );
     }
   }
 
@@ -234,6 +239,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           game: widget.selectedGame!,
           repo: widget.gameRepository,
           igdbService: widget.igdbService,
+          isAuthenticatedCheck: _authViewModel != null
+              ? () => _authViewModel!.isAuthenticated
+              : null,
         );
       } else {
         _detailsViewModel?.dispose();
@@ -245,7 +253,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   @override
   void dispose() {
     _detailsViewModel?.dispose();
-    _authViewModel?.removeListener(_onAuthChanged);
+    if (_attachedAuthListener) {
+      _authViewModel?.removeListener(_onAuthChanged);
+    }
     if (_ownsAuthViewModel) {
       _authViewModel?.dispose();
     }
@@ -256,6 +266,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       _libraryViewModel.dispose();
     }
     super.dispose();
+  }
+
+  void _navigateToLogin() {
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.home,
+      (route) => false,
+    );
   }
 
   void _navigateToDetails(Game game) {
@@ -308,7 +325,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     if (widget.selectedGame != null && _detailsViewModel != null) {
       content = GameDetailsView(
         viewModel: _detailsViewModel!,
+        authViewModel: _authViewModel,
         onSelectSimilarGame: _navigateToDetails,
+        onNavigateToLogin: _navigateToLogin,
       );
     } else {
       final screens = [
@@ -328,6 +347,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           authViewModel: _authViewModel,
           onGameSelected: _navigateToDetails,
           onNavigateToSearch: () => Navigator.of(context).pushReplacementNamed(AppRoutes.search),
+          onNavigateToLogin: _navigateToLogin,
         ),
       ];
       content = screens[_currentIndex];

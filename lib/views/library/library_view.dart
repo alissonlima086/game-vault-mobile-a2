@@ -8,6 +8,7 @@ class LibraryView extends StatelessWidget {
   final AuthViewModel? authViewModel;
   final Function(Game game) onGameSelected;
   final VoidCallback onNavigateToSearch;
+  final VoidCallback? onNavigateToLogin;
 
   const LibraryView({
     super.key,
@@ -15,7 +16,44 @@ class LibraryView extends StatelessWidget {
     this.authViewModel,
     required this.onGameSelected,
     required this.onNavigateToSearch,
+    this.onNavigateToLogin,
   });
+
+  Future<void> _showLoginRequiredDialog(BuildContext context) async {
+    final goToLogin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          Icons.lock_outline,
+          size: 32,
+          color: Theme.of(ctx).colorScheme.primary,
+        ),
+        title: const Text('Login necessário'),
+        content: const Text(
+          'Você precisa estar logado para gerenciar jogos na sua biblioteca. Deseja ir para a tela de login?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.login, size: 18),
+            label: const Text('Ir para Login'),
+          ),
+        ],
+      ),
+    );
+
+    if (goToLogin == true && context.mounted) {
+      if (onNavigateToLogin != null) {
+        onNavigateToLogin!();
+      } else {
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +259,10 @@ class LibraryView extends StatelessWidget {
                               icon: const Icon(Icons.more_vert, size: 20),
                               tooltip: 'Opções',
                               onSelected: (value) {
+                                if (authViewModel != null && !authViewModel!.isAuthenticated) {
+                                  _showLoginRequiredDialog(context);
+                                  return;
+                                }
                                 if (value == 'remove') {
                                   viewModel.removeGame(game.id);
                                 } else {

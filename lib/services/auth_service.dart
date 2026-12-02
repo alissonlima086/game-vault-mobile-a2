@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user.dart';
+import 'web_redirect_stub.dart'
+    if (dart.library.js_interop) 'web_redirect_web.dart';
 
 export '../models/user.dart';
 
@@ -70,13 +72,21 @@ class SupabaseAuthService implements IAuthService {
       return false;
     }
 
-    // Configuração de redirecionamento conforme especificação do projeto:
-    // Web: http://localhost:3000/**
+    // Na Web, usa a origem atual (ex.: http://localhost:3000/) para manter o PKCE no mesmo origin
     final redirectTo = kIsWeb
-        ? 'http://localhost:3000/'
+        ? '${Uri.base.origin}/'
         : 'br.edu.exemplo.auth://login-callback/';
 
     try {
+      if (kIsWeb) {
+        final res = await client.auth.getOAuthSignInUrl(
+          provider: OAuthProvider.google,
+          redirectTo: redirectTo,
+        );
+        redirectWebWindow(res.url);
+        return true;
+      }
+
       final success = await client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectTo,

@@ -13,13 +13,18 @@ enum AuthStatus {
 /// ViewModel responsável pelo gerenciamento de estado da sessão do usuário.
 class AuthViewModel extends ChangeNotifier {
   final IAuthService authService;
+  final Duration authenticatingTimeout;
   StreamSubscription<AppUser?>? _subscription;
+  Timer? _authTimeoutTimer;
 
   AuthStatus _status = AuthStatus.initial;
   AppUser? _currentUser;
   String? _errorMessage;
 
-  AuthViewModel({required this.authService}) {
+  AuthViewModel({
+    required this.authService,
+    this.authenticatingTimeout = const Duration(seconds: 15),
+  }) {
     _init();
   }
 
@@ -36,6 +41,7 @@ class AuthViewModel extends ChangeNotifier {
 
     _subscription = authService.authStateChanges.listen(
       (user) {
+        _cancelAuthTimeout();
         _currentUser = user;
         _status = user != null
             ? AuthStatus.authenticated
@@ -44,6 +50,7 @@ class AuthViewModel extends ChangeNotifier {
         notifyListeners();
       },
       onError: (error) {
+        _cancelAuthTimeout();
         _errorMessage = error.toString();
         _status = AuthStatus.error;
         notifyListeners();
@@ -51,8 +58,14 @@ class AuthViewModel extends ChangeNotifier {
     );
   }
 
+  void _cancelAuthTimeout() {
+    _authTimeoutTimer?.cancel();
+    _authTimeoutTimer = null;
+  }
+
   /// Inicia o fluxo de autenticação com Google
   Future<bool> signInWithGoogle() async {
+    _cancelAuthTimeout();
     _status = AuthStatus.authenticating;
     _errorMessage = null;
     notifyListeners();
@@ -64,8 +77,17 @@ class AuthViewModel extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+      if (started && _status == AuthStatus.authenticating && _currentUser == null) {
+        _authTimeoutTimer = Timer(authenticatingTimeout, () {
+          if (_status == AuthStatus.authenticating && _currentUser == null) {
+            _status = AuthStatus.unauthenticated;
+            notifyListeners();
+          }
+        });
+      }
       return true;
     } catch (e) {
+      _cancelAuthTimeout();
       _status = AuthStatus.error;
       _errorMessage = 'Falha ao conectar com o Google: $e';
       notifyListeners();
@@ -73,8 +95,19 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Cancela o estado de autenticação em andamento (ex.: usuário fechou o navegador).
+  void cancelAuthentication() {
+    _cancelAuthTimeout();
+    if (_status == AuthStatus.authenticating) {
+      _status = AuthStatus.unauthenticated;
+      _errorMessage = null;
+      notifyListeners();
+    }
+  }
+
   /// Encerra a sessão do usuário
   Future<void> signOut() async {
+    _cancelAuthTimeout();
     try {
       await authService.signOut();
       _currentUser = null;
@@ -89,6 +122,7 @@ class AuthViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _cancelAuthTimeout();
     _subscription?.cancel();
     super.dispose();
   }

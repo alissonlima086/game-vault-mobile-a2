@@ -44,14 +44,21 @@ class SupabaseGameRepository implements IGameRepository {
     final client = _client;
     if (client != null) {
       try {
-        _authSubscription = client.auth.onAuthStateChange.listen((data) async {
-          final session = data.session;
-          debugPrint('[SupabaseGameRepository] Sessão de autenticação atualizada (${data.event}).');
-          if (session != null) {
-            final games = await getLibraryGames();
-            _changeController.add(games);
-          }
-        });
+        _authSubscription = client.auth.onAuthStateChange.listen(
+          (data) async {
+            final session = data.session;
+            debugPrint('[SupabaseGameRepository] Sessão de autenticação atualizada (${data.event}).');
+            if (session != null) {
+              final games = await getLibraryGames();
+              if (!_changeController.isClosed) {
+                _changeController.add(games);
+              }
+            }
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('[SupabaseGameRepository] Erro na stream de autenticação: $error');
+          },
+        );
       } catch (e) {
         debugPrint('[SupabaseGameRepository] Erro ao assinar onAuthStateChange: $e');
       }
