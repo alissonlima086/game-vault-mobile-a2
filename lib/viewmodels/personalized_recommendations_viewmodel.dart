@@ -10,7 +10,7 @@ class PersonalizedRecommendationsViewModel extends ChangeNotifier {
   final Random _random;
 
   static const int _displayLimit = 12;
-  static const int _candidatePoolLimit = 50;
+  static const int _candidatePoolLimit = 24;
 
   List<Game> _games = const [];
   bool _isLoading = false;

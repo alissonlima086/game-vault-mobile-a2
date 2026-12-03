@@ -61,7 +61,7 @@ void main() {
       20,
       (index) => Game(id: index, name: 'Jogo $index'),
     );
-    when(() => service.getRecommendations(limit: 50))
+    when(() => service.getRecommendations(limit: 24))
         .thenAnswer((_) async => recommendations);
     viewModel.dispose();
     viewModel = PersonalizedRecommendationsViewModel(
@@ -77,7 +77,7 @@ void main() {
     );
 
     expect(viewModel.games, expected.take(12));
-    verify(() => service.getRecommendations(limit: 50)).called(1);
+    verify(() => service.getRecommendations(limit: 24)).called(1);
   });
 
   test('recarrega somente quando a composição da biblioteca muda', () async {

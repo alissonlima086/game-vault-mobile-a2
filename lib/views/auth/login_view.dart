@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 
 class LoginView extends StatefulWidget {
-  final AuthViewModel? viewModel;
+  final AuthViewModel viewModel;
   final String redirectRoute;
 
   const LoginView({
@@ -18,12 +18,11 @@ class LoginView extends StatefulWidget {
 
 class _LoginViewState extends State<LoginView> {
   bool _redirecting = false;
-  final ChangeNotifier _fallbackListenable = ChangeNotifier();
 
   @override
   void initState() {
     super.initState();
-    widget.viewModel?.addListener(_onAuthChanged);
+    widget.viewModel.addListener(_onAuthChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onAuthChanged());
   }
 
@@ -31,20 +30,19 @@ class _LoginViewState extends State<LoginView> {
   void didUpdateWidget(LoginView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewModel != widget.viewModel) {
-      oldWidget.viewModel?.removeListener(_onAuthChanged);
-      widget.viewModel?.addListener(_onAuthChanged);
+      oldWidget.viewModel.removeListener(_onAuthChanged);
+      widget.viewModel.addListener(_onAuthChanged);
     }
   }
 
   @override
   void dispose() {
-    widget.viewModel?.removeListener(_onAuthChanged);
-    _fallbackListenable.dispose();
+    widget.viewModel.removeListener(_onAuthChanged);
     super.dispose();
   }
 
   void _onAuthChanged() {
-    if (!mounted || _redirecting || widget.viewModel?.isAuthenticated != true) {
+    if (!mounted || _redirecting || !widget.viewModel.isAuthenticated) {
       return;
     }
     _redirecting = true;
@@ -80,7 +78,7 @@ class _LoginViewState extends State<LoginView> {
               child: Padding(
                 padding: const EdgeInsets.all(28),
                 child: ListenableBuilder(
-                  listenable: vm ?? _fallbackListenable,
+                  listenable: vm,
                   builder: (context, _) => Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -105,11 +103,11 @@ class _LoginViewState extends State<LoginView> {
                         textAlign: TextAlign.center,
                         style: TextStyle(color: colors.onSurfaceVariant),
                       ),
-                      if (vm?.status == AuthStatus.error &&
-                          vm?.errorMessage != null) ...[
+                      if (vm.status == AuthStatus.error &&
+                          vm.errorMessage != null) ...[
                         const SizedBox(height: 16),
                         Text(
-                          vm!.errorMessage!,
+                          vm.errorMessage!,
                           textAlign: TextAlign.center,
                           style: TextStyle(color: colors.error),
                         ),
@@ -118,12 +116,10 @@ class _LoginViewState extends State<LoginView> {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
-                          onPressed:
-                              vm == null ||
-                                  vm.status == AuthStatus.authenticating
+                          onPressed: vm.status == AuthStatus.authenticating
                               ? null
                               : vm.signInWithGoogle,
-                          icon: vm?.status == AuthStatus.authenticating
+                          icon: vm.status == AuthStatus.authenticating
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
@@ -133,17 +129,15 @@ class _LoginViewState extends State<LoginView> {
                                 )
                               : const Icon(Icons.login),
                           label: Text(
-                            vm == null
-                                ? 'Autenticação indisponível'
-                                : vm.status == AuthStatus.authenticating
+                            vm.status == AuthStatus.authenticating
                                 ? 'Conectando...'
                                 : 'Entrar com Google',
                           ),
                         ),
                       ),
-                      if (vm?.status == AuthStatus.authenticating)
+                      if (vm.status == AuthStatus.authenticating)
                         TextButton(
-                          onPressed: vm!.cancelAuthentication,
+                          onPressed: vm.cancelAuthentication,
                           child: const Text('Cancelar'),
                         ),
                       const SizedBox(height: 8),

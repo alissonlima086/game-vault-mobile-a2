@@ -258,6 +258,8 @@ serve(async (req: Request) => {
 
     // Validação de entrada: descoberta, lista de IDs ou busca textual
     let apicalypseBody = "";
+    let prefixFallbackBody = "";
+    let similaritySearchBody = "";
     if (ids.length > 0) {
       const limitedIds = ids.slice(0, 80);
       apicalypseBody = `
@@ -316,10 +318,103 @@ serve(async (req: Request) => {
         ${whereClause}
         limit ${fetchLimit};
       `.trim();
+
+      if (searchMode === "prefix") {
+        const similarityFilters = filters
+          .filter((filter) => !filter.startsWith("name ~ "));
+        const similarityWhereClause = similarityFilters.length > 0
+          ? `where ${similarityFilters.join(" & ")};`
+          : "";
+        similaritySearchBody = `
+          search "${sanitized}";
+          fields id,name,alternative_names.name,summary,storyline,cover.url,genres.name,first_release_date,rating,rating_count,total_rating,total_rating_count,platforms.name,similar_games,category,game_type,parent_game,version_parent;
+          ${similarityWhereClause}
+          limit ${fetchLimit};
+        `.trim();
+      }
+
+      // A comparação de prefixo da IGDB considera pontuação literalmente.
+      // Se o usuário digitar "Pathfinder w", por exemplo, o ':' presente em
+      // "Pathfinder: Wrath..." impede a correspondência. Preparamos uma busca
+      // mais ampla sem o último fragmento para usar somente se a primeira vier
+      // vazia ou sem uma correspondência normalizada.
+      if (searchMode === "prefix") {
+        const fallbackPrefix = trimmed.replace(/\s+\S*$/, "").trim();
+        if (fallbackPrefix.length >= 2 && fallbackPrefix !== trimmed) {
+          const fallbackFetchLimit = Math.min(
+            Math.max(fetchLimit * 2, 80),
+            100,
+          );
+          const fallbackFilters = filters
+            .filter((filter) => !filter.startsWith("name ~ "));
+          fallbackFilters.unshift(
+            `name ~ "${sanitizeSearchQuery(fallbackPrefix)}"*`,
+          );
+          prefixFallbackBody = `
+            fields id,name,alternative_names.name,summary,storyline,cover.url,genres.name,first_release_date,rating,rating_count,total_rating,total_rating_count,platforms.name,similar_games,category,game_type,parent_game,version_parent;
+            where ${fallbackFilters.join(" & ")};
+            limit ${fallbackFetchLimit};
+          `.trim();
+        }
+      }
     }
 
     // Consulta à IGDB API v4
-    const rawGames = await fetchIgdb("games", apicalypseBody, clientId, accessToken);
+    let rawGames = await fetchIgdb("games", apicalypseBody, clientId, accessToken);
+
+    if (prefixFallbackBody) {
+      const normalizedPrefix = normalizeSearchText(searchQuery);
+      const matchesNormalizedPrefix = (game: any): boolean => {
+        const names = [
+          game?.name,
+          ...(Array.isArray(game?.alternative_names)
+            ? game.alternative_names.map((item: any) => item?.name)
+            : []),
+        ];
+        return names.some((name: unknown) =>
+          typeof name === "string" &&
+          normalizeSearchText(name).startsWith(normalizedPrefix)
+        );
+      };
+
+      const hasUsefulResult = Array.isArray(rawGames) &&
+        rawGames.some(matchesNormalizedPrefix);
+      if (!hasUsefulResult) {
+        const fallbackGames = await fetchIgdb(
+          "games",
+          prefixFallbackBody,
+          clientId,
+          accessToken,
+        );
+        if (Array.isArray(fallbackGames)) {
+          rawGames = fallbackGames.filter(matchesNormalizedPrefix);
+        }
+      }
+    }
+
+    // A busca usada pela interface é híbrida: prefixos atendem o texto ainda
+    // incompleto, enquanto a similaridade encontra termos no meio do título,
+    // como "darktide" em "Warhammer 40,000: Darktide".
+    if (similaritySearchBody) {
+      const similarityGames = await fetchIgdb(
+        "games",
+        similaritySearchBody,
+        clientId,
+        accessToken,
+      );
+      if (Array.isArray(similarityGames)) {
+        const mergedGames = new Map<number, any>();
+        for (const game of [
+          ...(Array.isArray(rawGames) ? rawGames : []),
+          ...similarityGames,
+        ]) {
+          if (game && typeof game.id === "number" && !mergedGames.has(game.id)) {
+            mergedGames.set(game.id, game);
+          }
+        }
+        rawGames = [...mergedGames.values()];
+      }
+    }
 
     // Sanitização e projeção de dados segura para o cliente
     const normalizedQuery = normalizeSearchText(searchQuery);
@@ -362,10 +457,14 @@ serve(async (req: Request) => {
             const bTypeRank = primaryGameTypes.includes(bType) ? 0 : 1;
             if (aTypeRank !== bTypeRank) return aTypeRank - bTypeRank;
 
-            // Preserva a similaridade calculada pela IGDB; quantidade de votos só desempata.
-            if (a._igdbRank !== b._igdbRank) return a._igdbRank - b._igdbRank;
-            return (b.total_rating_count ?? b.rating_count ?? 0) -
-              (a.total_rating_count ?? a.rating_count ?? 0);
+            // Entre correspondências textuais equivalentes, a quantidade de
+            // avaliações evita que edições obscuras apareçam antes do jogo-base.
+            const aRatingCount = a.total_rating_count ?? a.rating_count ?? 0;
+            const bRatingCount = b.total_rating_count ?? b.rating_count ?? 0;
+            if (aRatingCount !== bRatingCount) {
+              return bRatingCount - aRatingCount;
+            }
+            return a._igdbRank - b._igdbRank;
           })
           .slice(0, limit)
           .map((game: any) => ({

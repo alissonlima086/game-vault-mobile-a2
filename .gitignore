@@ -1,5 +1,7 @@
 # Environment variables
 .env
+.env.*
+!.env.example
 .env*.local
 *.env
 
@@ -9,6 +11,7 @@
 # Local Server Runtime / Make
 .flutter_web.pid
 .flutter_web.log
+*.log
 
 # Nix build outputs
 result
@@ -24,6 +27,8 @@ result-*
 
 # Build outputs
 build/
+coverage/
+*.lcov
 
 # Android
 **/android/.gradle
@@ -32,6 +37,9 @@ build/
 **/android/app/build/
 *.apk
 *.aab
+*.apks
+*.ipa
+*.symbols
 
 # IDEs and Editors
 .idea/
@@ -46,6 +54,7 @@ Thumbs.db
 
 # Supabase CLI temp files
 supabase/.temp/
+supabase/.branches/
 
 # Extra / Arquivos não necessários
 extra/

@@ -33,7 +33,6 @@ class SearchViewModel extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
   bool get isSearching => isLoading || isRefreshing;
   bool get hasResults => _state == SearchState.success && _results.isNotEmpty;
-  bool get isFallbackMode => _igdbService.isFallbackMode == true;
 
   /// Validador síncrono para o campo de formulário.
   String? validateQuery(String? value) {
@@ -51,7 +50,7 @@ class SearchViewModel extends ChangeNotifier {
 
   /// Executa a busca na IGDB através do serviço.
   Future<void> search(String query) =>
-      _runSearch(query, searchMode: IgdbSearchMode.similarity);
+      _runSearch(query, searchMode: IgdbSearchMode.prefix);
 
   Future<void> _runSearch(
     String query, {
@@ -139,7 +138,7 @@ class SearchViewModel extends ChangeNotifier {
     }
 
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      _runSearch(trimmed, searchMode: IgdbSearchMode.similarity);
+      _runSearch(trimmed, searchMode: IgdbSearchMode.prefix);
     });
   }
 
@@ -161,7 +160,7 @@ class SearchViewModel extends ChangeNotifier {
     _results = [];
     _errorMessage = null;
     _currentQuery = '';
-    _currentSearchMode = IgdbSearchMode.similarity;
+    _currentSearchMode = IgdbSearchMode.prefix;
     notifyListeners();
   }
 

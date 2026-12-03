@@ -9,21 +9,16 @@ import 'game_repository.dart';
 /// Implementação do repositório de jogos com persistência em nuvem via Supabase PostgreSQL
 class SupabaseGameRepository implements IGameRepository {
   final SupabaseClient? _supabaseClient;
-  final InMemoryGameRepository _localFallback;
   final StreamController<List<LibraryEntry>> _changeController =
       StreamController<List<LibraryEntry>>.broadcast();
 
   RealtimeChannel? _realtimeChannel;
-  StreamSubscription? _localSubscription;
   StreamSubscription? _authSubscription;
   List<LibraryEntry> _lastKnownCloudEntries = const [];
   bool _hasCloudSnapshot = false;
+  final Map<int, DateTime> _pendingLocalRealtimeEvents = {};
 
-  SupabaseGameRepository({
-    SupabaseClient? client,
-    InMemoryGameRepository? localFallback,
-  }) : _supabaseClient = client,
-       _localFallback = localFallback ?? InMemoryGameRepository() {
+  SupabaseGameRepository({SupabaseClient? client}) : _supabaseClient = client {
     _init();
   }
 
@@ -37,13 +32,6 @@ class SupabaseGameRepository implements IGameRepository {
   }
 
   void _init() {
-    // Sincroniza notificações locais do fallback para a stream unificada
-    _localSubscription = _localFallback.libraryChanges.listen((entries) {
-      if (_client?.auth.currentUser == null) {
-        _changeController.add(entries);
-      }
-    });
-
     // Reage automaticamente quando a sessão é restaurada ou alterada
     final client = _client;
     if (client != null) {
@@ -95,6 +83,25 @@ class SupabaseGameRepository implements IGameRepository {
             schema: 'public',
             table: 'library_entries',
             callback: (payload) async {
+              final changedRow = payload.newRecord.isNotEmpty
+                  ? payload.newRecord
+                  : payload.oldRecord;
+              final changedGameId = changedRow['game_id'] as int?;
+              final changedUserId = changedRow['user_id']?.toString();
+              final localWriteAt = changedGameId == null
+                  ? null
+                  : _pendingLocalRealtimeEvents.remove(changedGameId);
+              final isRecentLocalWrite =
+                  changedUserId == _client?.auth.currentUser?.id &&
+                  localWriteAt != null &&
+                  DateTime.now().difference(localWriteAt) <
+                      const Duration(seconds: 10);
+              if (isRecentLocalWrite) {
+                debugPrint(
+                  '[SupabaseGameRepository] Evento Realtime local já aplicado em memória.',
+                );
+                return;
+              }
               debugPrint(
                 '[SupabaseGameRepository] Mudança remota detectada via Realtime: ${payload.eventType}',
               );
@@ -154,7 +161,7 @@ class SupabaseGameRepository implements IGameRepository {
       }
     }
 
-    return _localFallback.getLibraryGames();
+    return const [];
   }
 
   @override
@@ -185,7 +192,7 @@ class SupabaseGameRepository implements IGameRepository {
       }
     }
 
-    return _localFallback.getGameById(gameId);
+    return null;
   }
 
   @override
@@ -210,6 +217,7 @@ class SupabaseGameRepository implements IGameRepository {
         final shouldRefreshRecommendations = previousEntry == null
             ? isFavorite || hadFavorite
             : previousEntry.isFavorite != isFavorite;
+        final updatedAt = DateTime.now().toUtc();
 
         // 1. Salva/atualiza o catálogo de jogos compartilhado na tabela 'games'
         await client
@@ -224,23 +232,57 @@ class SupabaseGameRepository implements IGameRepository {
           'notes': notes,
           'user_rating': userRating,
           'is_favorite': isFavorite,
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
+          'updated_at': updatedAt.toIso8601String(),
         };
 
-        await client
-            .from('library_entries')
-            .upsert(payload, onConflict: 'user_id,game_id');
+        final canApplyLocally = _hasCloudSnapshot;
+        if (canApplyLocally) {
+          _pendingLocalRealtimeEvents[game.id] = DateTime.now();
+        }
+        try {
+          await client
+              .from('library_entries')
+              .upsert(payload, onConflict: 'user_id,game_id');
+        } catch (_) {
+          _pendingLocalRealtimeEvents.remove(game.id);
+          rethrow;
+        }
 
         debugPrint(
           '[SupabaseGameRepository] Jogo ${game.name} sincronizado na nuvem com sucesso.',
         );
 
-        if (shouldRefreshRecommendations) {
-          await _refreshPersonalizedRecommendations(client);
+        if (canApplyLocally) {
+          final updatedEntry = LibraryEntry(
+            id: previousEntry?.id,
+            userId: currentUser.id,
+            game: game,
+            status: status,
+            addedAt: previousEntry?.addedAt ?? updatedAt,
+            updatedAt: updatedAt,
+            notes: notes,
+            userRating: userRating,
+            isFavorite: isFavorite,
+          );
+          final updatedEntries =
+              _lastKnownCloudEntries
+                  .where((entry) => entry.game.id != game.id)
+                  .toList()
+                ..add(updatedEntry)
+                ..sort((a, b) {
+                  final aDate = a.updatedAt ?? a.addedAt;
+                  final bDate = b.updatedAt ?? b.addedAt;
+                  return bDate.compareTo(aDate);
+                });
+          _lastKnownCloudEntries = updatedEntries;
+          _changeController.add(List.unmodifiable(updatedEntries));
+        } else {
+          unawaited(_reloadLibraryInBackground());
         }
 
-        final updatedList = await getLibraryGames();
-        _changeController.add(updatedList);
+        if (shouldRefreshRecommendations) {
+          unawaited(_refreshPersonalizedRecommendations(client));
+        }
         return;
       } on PostgrestException catch (e) {
         debugPrint(
@@ -254,16 +296,9 @@ class SupabaseGameRepository implements IGameRepository {
       }
     }
 
-    // Fallback local apenas quando não existe uma sessão autenticada.
-    await _localFallback.saveGame(
-      game,
-      status,
-      notes: notes,
-      userRating: userRating,
-      isFavorite: isFavorite,
+    throw StateError(
+      'Autenticação obrigatória para salvar jogos na biblioteca.',
     );
-    final fallbackList = await _localFallback.getLibraryGames();
-    _changeController.add(fallbackList);
   }
 
   @override
@@ -293,9 +328,9 @@ class SupabaseGameRepository implements IGameRepository {
       }
     }
 
-    await _localFallback.updateGameStatus(gameId, status);
-    final fallbackList = await _localFallback.getLibraryGames();
-    _changeController.add(fallbackList);
+    throw StateError(
+      'Autenticação obrigatória para atualizar jogos da biblioteca.',
+    );
   }
 
   @override
@@ -322,15 +357,9 @@ class SupabaseGameRepository implements IGameRepository {
       }
     }
 
-    await _localFallback.removeGame(gameId);
-    final fallbackList = await _localFallback.getLibraryGames();
-    _changeController.add(fallbackList);
-  }
-
-  @override
-  Future<bool> isGameInLibrary(int gameId) async {
-    final entry = await getGameById(gameId);
-    return entry != null;
+    throw StateError(
+      'Autenticação obrigatória para remover jogos da biblioteca.',
+    );
   }
 
   Future<void> _refreshPersonalizedRecommendations(
@@ -354,10 +383,22 @@ class SupabaseGameRepository implements IGameRepository {
     }
   }
 
+  Future<void> _reloadLibraryInBackground() async {
+    try {
+      final updatedList = await getLibraryGames();
+      if (!_changeController.isClosed) {
+        _changeController.add(updatedList);
+      }
+    } catch (error) {
+      debugPrint(
+        '[SupabaseGameRepository] Não foi possível reconciliar a biblioteca após salvar: $error',
+      );
+    }
+  }
+
   void dispose() {
     _realtimeChannel?.unsubscribe();
     _authSubscription?.cancel();
-    _localSubscription?.cancel();
     _changeController.close();
   }
 }

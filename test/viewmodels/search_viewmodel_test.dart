@@ -18,7 +18,6 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
-    when(() => mockService.isFallbackMode).thenReturn(false);
     viewModel = SearchViewModel(service: mockService);
   });
 
@@ -61,8 +60,13 @@ void main() {
           Game(id: 2, name: 'Celeste'),
         ];
 
-        when(() => mockService.searchGames('indie', limit: any(named: 'limit')))
-            .thenAnswer((_) async => mockGames);
+        when(
+          () => mockService.searchGames(
+            'indie',
+            limit: any(named: 'limit'),
+            searchMode: IgdbSearchMode.prefix,
+          ),
+        ).thenAnswer((_) async => mockGames);
 
         final states = <SearchState>[];
         viewModel.addListener(() => states.add(viewModel.state));
@@ -81,8 +85,11 @@ void main() {
       'Deve transitar para empty quando nenhum jogo for encontrado',
       () async {
         when(
-          () =>
-              mockService.searchGames('xyz123abc', limit: any(named: 'limit')),
+          () => mockService.searchGames(
+            'xyz123abc',
+            limit: any(named: 'limit'),
+            searchMode: IgdbSearchMode.prefix,
+          ),
         ).thenAnswer((_) async => []);
 
         await viewModel.search('xyz123abc');
@@ -100,6 +107,7 @@ void main() {
           () => mockService.searchGames(
             'error_query',
             limit: any(named: 'limit'),
+            searchMode: IgdbSearchMode.prefix,
           ),
         ).thenThrow(
           const IgdbException('Servidor indisponível', statusCode: 502),
@@ -114,8 +122,13 @@ void main() {
     );
 
     test('Deve resetar estado para initial ao chamar clear()', () async {
-      when(() => mockService.searchGames('Portal', limit: any(named: 'limit')))
-          .thenAnswer((_) async => [const Game(id: 72, name: 'Portal 2')]);
+      when(
+        () => mockService.searchGames(
+          'Portal',
+          limit: any(named: 'limit'),
+          searchMode: IgdbSearchMode.prefix,
+        ),
+      ).thenAnswer((_) async => [const Game(id: 72, name: 'Portal 2')]);
 
       await viewModel.search('Portal');
       expect(viewModel.state, SearchState.success);
@@ -132,7 +145,7 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
+          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -143,7 +156,7 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
+          searchMode: IgdbSearchMode.prefix,
         ),
       );
 
@@ -154,7 +167,7 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
+          searchMode: IgdbSearchMode.prefix,
         ),
       );
 
@@ -164,7 +177,34 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
+          searchMode: IgdbSearchMode.prefix,
+        ),
+      ).called(1);
+    });
+
+    test('Digitação e Enter reutilizam a mesma busca híbrida', () async {
+      when(
+        () => mockService.searchGames(
+          'darktide',
+          limit: any(named: 'limit'),
+          filters: any(named: 'filters'),
+          searchMode: IgdbSearchMode.prefix,
+        ),
+      ).thenAnswer(
+        (_) async => const [Game(id: 1, name: 'Warhammer 40,000: Darktide')],
+      );
+
+      viewModel.searchIncrementally('darktide');
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      await viewModel.search('darktide');
+
+      expect(viewModel.results.single.name, 'Warhammer 40,000: Darktide');
+      verify(
+        () => mockService.searchGames(
+          'darktide',
+          limit: any(named: 'limit'),
+          filters: any(named: 'filters'),
+          searchMode: IgdbSearchMode.prefix,
         ),
       ).called(1);
     });
@@ -184,6 +224,7 @@ void main() {
           'Warframe',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
+          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) => secondRequest.future);
 
@@ -202,13 +243,13 @@ void main() {
       const filters = IgdbSearchFilters(
         contentType: IgdbContentType.main,
         releasePeriod: IgdbReleasePeriod.released,
-        withCover: true,
       );
       when(
         () => mockService.searchGames(
           'Warframe',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
+          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -221,6 +262,7 @@ void main() {
           'Warframe',
           limit: any(named: 'limit'),
           filters: filters,
+          searchMode: IgdbSearchMode.prefix,
         ),
       ).called(1);
     });
