@@ -63,7 +63,6 @@ class LibraryView extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Minha Biblioteca')),
       body: ListenableBuilder(
         listenable: authViewModel != null
             ? Listenable.merge([viewModel, authViewModel!])
