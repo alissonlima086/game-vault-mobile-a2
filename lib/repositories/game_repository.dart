@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../models/game.dart';
 
 /// Persistência da biblioteca de jogos (local)
@@ -6,7 +7,7 @@ abstract class IGameRepository {
   /// Lista todas as entradas na biblioteca
   Future<List<LibraryEntry>> getLibraryGames();
 
-  /// Busca um jogo específico pelo ID 
+  /// Busca um jogo específico pelo ID
   Future<LibraryEntry?> getGameById(int gameId);
 
   /// Salva ou atualiza um jogo na biblioteca
@@ -15,6 +16,7 @@ abstract class IGameRepository {
     GameStatus status, {
     String? notes,
     int? userRating,
+    bool isFavorite = false,
   });
 
   /// Atualiza apenas o status de um jogo já na biblioteca
@@ -49,8 +51,11 @@ class InMemoryGameRepository implements IGameRepository {
 
   @override
   Future<List<LibraryEntry>> getLibraryGames() async {
-    return _entries.values.toList()
-      ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    return _entries.values.toList()..sort((a, b) {
+      final aDate = a.updatedAt ?? a.addedAt;
+      final bDate = b.updatedAt ?? b.addedAt;
+      return bDate.compareTo(aDate);
+    });
   }
 
   @override
@@ -64,6 +69,7 @@ class InMemoryGameRepository implements IGameRepository {
     GameStatus status, {
     String? notes,
     int? userRating,
+    bool isFavorite = false,
   }) async {
     final now = DateTime.now();
     final existing = _entries[game.id];
@@ -72,8 +78,10 @@ class InMemoryGameRepository implements IGameRepository {
       game: game,
       status: status,
       addedAt: existing?.addedAt ?? now,
-      notes: notes ?? existing?.notes,
-      userRating: userRating ?? existing?.userRating,
+      updatedAt: now,
+      notes: notes,
+      userRating: userRating,
+      isFavorite: isFavorite,
     );
 
     _controller.add(_entries.values.toList());

@@ -27,6 +27,7 @@ void main() {
         testGame1,
         GameStatus.playing,
         notes: 'Espadas e tiros espaciais',
+        userRating: 9,
       );
 
       final inLibrary = await repository.isGameInLibrary(1);
@@ -37,6 +38,22 @@ void main() {
       expect(entry!.game.name, 'Warframe');
       expect(entry.status, GameStatus.playing);
       expect(entry.notes, 'Espadas e tiros espaciais');
+      expect(entry.userRating, 9);
+    });
+
+    test('Deve permitir limpar avaliação e anotações do log', () async {
+      await repository.saveGame(
+        testGame1,
+        GameStatus.playing,
+        notes: 'Muito bom',
+        userRating: 8,
+      );
+
+      await repository.saveGame(testGame1, GameStatus.completed);
+      final entry = await repository.getGameById(1);
+
+      expect(entry?.notes, isNull);
+      expect(entry?.userRating, isNull);
     });
 
     test('Deve atualizar status de jogo existente', () async {
@@ -47,6 +64,22 @@ void main() {
       await repository.updateGameStatus(1, GameStatus.completed);
       entry = await repository.getGameById(1);
       expect(entry!.status, GameStatus.completed);
+    });
+
+    test('Deve marcar e desmarcar jogo como favorito', () async {
+      await repository.saveGame(
+        testGame1,
+        GameStatus.wishlist,
+        isFavorite: true,
+      );
+      expect((await repository.getGameById(1))?.isFavorite, isTrue);
+
+      await repository.saveGame(
+        testGame1,
+        GameStatus.wishlist,
+        isFavorite: false,
+      );
+      expect((await repository.getGameById(1))?.isFavorite, isFalse);
     });
 
     test('Deve remover jogo da biblioteca', () async {
@@ -69,7 +102,9 @@ void main() {
       expectLater(
         repository.libraryChanges,
         emitsInOrder([
-          predicate<List<LibraryEntry>>((list) => list.length == 1 && list.first.game.id == 1),
+          predicate<List<LibraryEntry>>(
+            (list) => list.length == 1 && list.first.game.id == 1,
+          ),
           predicate<List<LibraryEntry>>((list) => list.length == 2),
         ]),
       );

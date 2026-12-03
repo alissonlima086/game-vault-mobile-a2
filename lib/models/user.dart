@@ -22,7 +22,8 @@ class AppUser {
 
   factory AppUser.fromSupabaseUser(User user) {
     final meta = user.userMetadata ?? {};
-    final fullName = meta['full_name'] as String? ??
+    final fullName =
+        meta['full_name'] as String? ??
         meta['name'] as String? ??
         meta['user_name'] as String?;
     final avatar = meta['avatar_url'] as String? ?? meta['picture'] as String?;

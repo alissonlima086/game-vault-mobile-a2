@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../models/game.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/library_viewmodel.dart';
+import '../widgets/star_rating.dart';
 
 class LibraryView extends StatelessWidget {
   final LibraryViewModel viewModel;
@@ -61,9 +63,7 @@ class LibraryView extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Minha Biblioteca'),
-      ),
+      appBar: AppBar(title: const Text('Minha Biblioteca')),
       body: ListenableBuilder(
         listenable: authViewModel != null
             ? Listenable.merge([viewModel, authViewModel!])
@@ -85,8 +85,8 @@ class LibraryView extends StatelessWidget {
                     child: viewModel.isLoading
                         ? const Center(child: CircularProgressIndicator())
                         : viewModel.filteredEntries.isEmpty
-                            ? _buildEmptyState(context, colorScheme)
-                            : _buildLibraryList(context, colorScheme),
+                        ? _buildEmptyState(context, colorScheme)
+                        : _buildLibraryList(context, colorScheme),
                   ),
                 ],
               ),
@@ -99,7 +99,13 @@ class LibraryView extends StatelessWidget {
 
   Widget _buildFilterChips(BuildContext context, ColorScheme colorScheme) {
     final filters = [
-      _FilterOption(null, 'Todos (${viewModel.filteredEntries.length})', Icons.apps),
+      _FilterOption(null, 'Todos (${viewModel.totalCount})', Icons.apps),
+      _FilterOption(
+        null,
+        'Favoritos (${viewModel.favoriteCount})',
+        Icons.favorite,
+        isFavorite: true,
+      ),
       _FilterOption(
         GameStatus.wishlist,
         '${GameStatus.wishlist.label} (${viewModel.countForStatus(GameStatus.wishlist)})',
@@ -127,25 +133,38 @@ class LibraryView extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: filters.map((option) {
-          final isSelected = viewModel.selectedFilter == option.status;
+          final isSelected = option.isFavorite
+              ? viewModel.favoritesOnly
+              : option.status == null
+              ? viewModel.selectedFilter == null && !viewModel.favoritesOnly
+              : viewModel.selectedFilter == option.status;
+          final optionColor = option.isFavorite
+              ? Colors.red
+              : (option.status?.color ?? colorScheme.primary);
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: FilterChip(
               avatar: Icon(
                 option.icon,
                 size: 16,
-                color: isSelected
-                    ? Colors.white
-                    : (option.status?.color ?? colorScheme.primary),
+                color: isSelected ? Colors.white : optionColor,
               ),
               label: Text(option.label),
               selected: isSelected,
-              selectedColor: option.status?.color ?? colorScheme.primary,
+              selectedColor: optionColor,
               labelStyle: TextStyle(
                 color: isSelected ? Colors.white : colorScheme.onSurface,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
               ),
-              onSelected: (_) => viewModel.setFilter(option.status),
+              onSelected: (_) {
+                if (option.isFavorite) {
+                  viewModel.setFavoritesOnly(!viewModel.favoritesOnly);
+                } else if (option.status == null) {
+                  viewModel.clearFilters();
+                } else {
+                  viewModel.setFilter(option.status);
+                }
+              },
             ),
           );
         }).toList(),
@@ -163,21 +182,24 @@ class LibraryView extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              hasAnyGame ? Icons.filter_list_off : Icons.videogame_asset_outlined,
+              hasAnyGame
+                  ? Icons.filter_list_off
+                  : Icons.videogame_asset_outlined,
               size: 64,
               color: colorScheme.onSurfaceVariant.withAlpha(120),
             ),
             const SizedBox(height: 16),
             Text(
-              hasAnyGame ? 'Nenhum jogo com este filtro' : 'Sua biblioteca está vazia',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              hasAnyGame
+                  ? 'Nenhum jogo com este filtro'
+                  : 'Sua biblioteca está vazia',
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               hasAnyGame
-                  ? 'Nenhum jogo foi classificado como "${viewModel.selectedFilter?.label}". Selecione outro filtro ou altere o status de um jogo.'
+                  ? 'Nenhum jogo corresponde aos filtros selecionados. Remova um filtro ou altere o log de um jogo.'
                   : 'Pesquise jogos da IGDB e adicione-os à sua biblioteca para começar a organizar sua coleção.',
               textAlign: TextAlign.center,
               style: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -254,20 +276,36 @@ class LibraryView extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (entry.isFavorite)
+                              const Padding(
+                                padding: EdgeInsets.only(left: 6, top: 2),
+                                child: Icon(
+                                  Icons.favorite,
+                                  size: 19,
+                                  color: Colors.red,
+                                  semanticLabel: 'Favorito',
+                                ),
+                              ),
                             // Menu de troca de status / remoção
                             PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert, size: 20),
                               tooltip: 'Opções',
                               onSelected: (value) {
-                                if (authViewModel != null && !authViewModel!.isAuthenticated) {
+                                if (authViewModel != null &&
+                                    !authViewModel!.isAuthenticated) {
                                   _showLoginRequiredDialog(context);
                                   return;
                                 }
                                 if (value == 'remove') {
                                   viewModel.removeGame(game.id);
                                 } else {
-                                  final newStatus = GameStatus.fromString(value);
-                                  viewModel.updateGameStatus(game.id, newStatus);
+                                  final newStatus = GameStatus.fromString(
+                                    value,
+                                  );
+                                  viewModel.updateGameStatus(
+                                    game.id,
+                                    newStatus,
+                                  );
                                 }
                               },
                               itemBuilder: (context) => [
@@ -276,7 +314,11 @@ class LibraryView extends StatelessWidget {
                                     value: st.name,
                                     child: Row(
                                       children: [
-                                        Icon(st.icon, size: 18, color: st.color),
+                                        Icon(
+                                          st.icon,
+                                          size: 18,
+                                          color: st.color,
+                                        ),
                                         const SizedBox(width: 10),
                                         Text(st.label),
                                       ],
@@ -288,12 +330,17 @@ class LibraryView extends StatelessWidget {
                                   value: 'remove',
                                   child: Row(
                                     children: [
-                                      Icon(Icons.delete_outline,
-                                          size: 18, color: colorScheme.error),
+                                      Icon(
+                                        Icons.delete_outline,
+                                        size: 18,
+                                        color: colorScheme.error,
+                                      ),
                                       const SizedBox(width: 10),
                                       Text(
                                         'Remover da biblioteca',
-                                        style: TextStyle(color: colorScheme.error),
+                                        style: TextStyle(
+                                          color: colorScheme.error,
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -307,18 +354,24 @@ class LibraryView extends StatelessWidget {
                         // Badge de Status
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: entry.status.color.withAlpha(25),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                                color: entry.status.color.withAlpha(80)),
+                              color: entry.status.color.withAlpha(80),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(entry.status.icon,
-                                  size: 14, color: entry.status.color),
+                              Icon(
+                                entry.status.icon,
+                                size: 14,
+                                color: entry.status.color,
+                              ),
                               const SizedBox(width: 5),
                               Text(
                                 entry.status.label,
@@ -333,7 +386,25 @@ class LibraryView extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
 
-                        if (entry.notes != null && entry.notes!.trim().isNotEmpty) ...[
+                        if (entry.userRating != null) ...[
+                          Row(
+                            children: [
+                              Text(
+                                'Minha avaliação:',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(width: 6),
+                              StarRatingDisplay(
+                                rating: entry.userRating!,
+                                iconSize: 16,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+
+                        if (entry.notes != null &&
+                            entry.notes!.trim().isNotEmpty) ...[
                           Text(
                             'Nota: ${entry.notes}',
                             maxLines: 2,
@@ -349,9 +420,8 @@ class LibraryView extends StatelessWidget {
 
                         Text(
                           'Ano: ${game.releaseYear}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -383,6 +453,12 @@ class _FilterOption {
   final GameStatus? status;
   final String label;
   final IconData icon;
+  final bool isFavorite;
 
-  const _FilterOption(this.status, this.label, this.icon);
+  const _FilterOption(
+    this.status,
+    this.label,
+    this.icon, {
+    this.isFavorite = false,
+  });
 }

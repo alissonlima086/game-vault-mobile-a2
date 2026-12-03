@@ -75,6 +75,15 @@ function sanitizeSearchQuery(query: string): string {
     .trim();
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 /**
  * Normaliza a URL da capa retornada pela IGDB para formato https com alta resolução (t_cover_big).
  */
@@ -85,6 +94,40 @@ function formatCoverUrl(rawUrl?: string): string | null {
     formatted = "https:" + formatted;
   }
   return formatted.replace("t_thumb", "t_cover_big");
+}
+
+async function fetchIgdb(
+  endpoint: string,
+  body: string,
+  clientId: string,
+  accessToken: string,
+): Promise<any> {
+  const response = await fetch(`https://api.igdb.com/v4/${endpoint}`, {
+    method: "POST",
+    headers: {
+      "Client-ID": clientId,
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "text/plain",
+    },
+    body,
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`Erro na consulta IGDB/${endpoint} (HTTP ${response.status}): ${errorText}`);
+    throw new Error(`IGDB_${response.status}`);
+  }
+
+  return response.json();
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
 }
 
 serve(async (req: Request) => {
@@ -113,11 +156,28 @@ serve(async (req: Request) => {
     let searchQuery = "";
     let ids: number[] = [];
     let limit = 20;
+    let mode = "search";
+    let searchMode = "similarity";
+    let contentType = "all";
+    let releasePeriod = "all";
+    let withCover = false;
 
     if (req.method === "POST") {
       try {
         const body = await req.json();
         searchQuery = body.query || body.search || "";
+        mode = body.mode === "discover" ? "discover" : "search";
+        searchMode = body.search_mode === "prefix" ? "prefix" : "similarity";
+        const filters = body.filters && typeof body.filters === "object"
+          ? body.filters
+          : {};
+        if (["all", "main", "additional"].includes(filters.content_type)) {
+          contentType = filters.content_type;
+        }
+        if (["all", "released", "upcoming"].includes(filters.release_period)) {
+          releasePeriod = filters.release_period;
+        }
+        withCover = filters.with_cover === true;
         if (Array.isArray(body.ids)) {
           ids = body.ids
             .map((v: unknown) => (typeof v === "number" ? v : parseInt(String(v), 10)))
@@ -138,6 +198,17 @@ serve(async (req: Request) => {
     } else if (req.method === "GET") {
       const url = new URL(req.url);
       searchQuery = url.searchParams.get("query") || url.searchParams.get("search") || "";
+      mode = url.searchParams.get("mode") === "discover" ? "discover" : "search";
+      searchMode = url.searchParams.get("search_mode") === "prefix" ? "prefix" : "similarity";
+      const requestedContentType = url.searchParams.get("content_type");
+      const requestedReleasePeriod = url.searchParams.get("release_period");
+      if (requestedContentType && ["all", "main", "additional"].includes(requestedContentType)) {
+        contentType = requestedContentType;
+      }
+      if (requestedReleasePeriod && ["all", "released", "upcoming"].includes(requestedReleasePeriod)) {
+        releasePeriod = requestedReleasePeriod;
+      }
+      withCover = url.searchParams.get("with_cover") === "true";
       const idsParam = url.searchParams.get("ids");
       if (idsParam) {
         ids = idsParam
@@ -162,14 +233,37 @@ serve(async (req: Request) => {
       );
     }
 
-    // Validação de entrada: ou lista de IDs ou busca textual
+    // Obtenção do token Twitch
+    const accessToken = await getTwitchAccessToken(clientId, clientSecret);
+
+    // Descoberta não depende de um jogo-base: usa o ranking atual da própria IGDB.
+    if (mode === "discover") {
+      const popularity = await fetchIgdb(
+        "popularity_primitives",
+        `fields game_id,value; sort value desc; limit 100;`,
+        clientId,
+        accessToken,
+      );
+      const popularIds = Array.isArray(popularity)
+        ? [...new Set(popularity
+            .map((item: any) => item?.game_id)
+            .filter((id: unknown) => typeof id === "number" && id > 0))]
+        : [];
+
+      ids = shuffle(popularIds).slice(0, Math.min(Math.max(limit * 3, 30), 80));
+      if (ids.length === 0) {
+        throw new Error("IGDB_DISCOVERY_EMPTY");
+      }
+    }
+
+    // Validação de entrada: descoberta, lista de IDs ou busca textual
     let apicalypseBody = "";
     if (ids.length > 0) {
-      const limitedIds = ids.slice(0, 20);
+      const limitedIds = ids.slice(0, 80);
       apicalypseBody = `
         where id = (${limitedIds.join(",")});
-        fields id,name,summary,storyline,cover.url,genres.name,first_release_date,rating,total_rating,platforms.name,similar_games;
-        limit ${limit};
+        fields id,name,summary,storyline,cover.url,genres.name,first_release_date,rating,total_rating,platforms.name,similar_games,category,version_parent;
+        limit ${mode === "discover" ? limitedIds.length : limit};
       `.trim();
     } else {
       const trimmed = searchQuery.trim();
@@ -195,64 +289,83 @@ serve(async (req: Request) => {
 
       const sanitized = sanitizeSearchQuery(trimmed);
       const fetchLimit = Math.min(Math.max(limit * 2, 40), 100);
+      const filters: string[] = [];
+      if (contentType === "main") {
+        filters.push("game_type = (0,8,9,10,11)");
+      } else if (contentType === "additional") {
+        filters.push("game_type = (1,2,3,4,6,7,13)");
+      }
+      const nowInSeconds = Math.floor(Date.now() / 1000);
+      if (releasePeriod === "released") {
+        filters.push(`first_release_date <= ${nowInSeconds}`);
+      } else if (releasePeriod === "upcoming") {
+        filters.push(`first_release_date > ${nowInSeconds}`);
+      }
+      if (withCover) {
+        filters.push("cover != null");
+      }
+      if (searchMode === "prefix") {
+        filters.unshift(`name ~ "${sanitized}"*`);
+      }
+      const whereClause = filters.length > 0
+        ? `where ${filters.join(" & ")};`
+        : "";
       apicalypseBody = `
-        search "${sanitized}";
-        fields id,name,summary,storyline,cover.url,genres.name,first_release_date,rating,total_rating,platforms.name,similar_games,category,version_parent;
+        ${searchMode === "similarity" ? `search "${sanitized}";` : ""}
+        fields id,name,alternative_names.name,summary,storyline,cover.url,genres.name,first_release_date,rating,rating_count,total_rating,total_rating_count,platforms.name,similar_games,category,game_type,parent_game,version_parent;
+        ${whereClause}
         limit ${fetchLimit};
       `.trim();
     }
 
-    // Obtenção do token Twitch
-    const accessToken = await getTwitchAccessToken(clientId, clientSecret);
-
     // Consulta à IGDB API v4
-    const igdbResponse = await fetch("https://api.igdb.com/v4/games", {
-      method: "POST",
-      headers: {
-        "Client-ID": clientId,
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": "text/plain",
-      },
-      body: apicalypseBody,
-    });
-
-    if (!igdbResponse.ok) {
-      const errorText = await igdbResponse.text();
-      console.error(`Erro na consulta IGDB (HTTP ${igdbResponse.status}): ${errorText}`);
-      return new Response(
-        JSON.stringify({
-          error: "Falha ao consultar a base de dados da IGDB.",
-          details: igdbResponse.statusText,
-        }),
-        {
-          status: 502,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    const rawGames = await igdbResponse.json();
+    const rawGames = await fetchIgdb("games", apicalypseBody, clientId, accessToken);
 
     // Sanitização e projeção de dados segura para o cliente
+    const normalizedQuery = normalizeSearchText(searchQuery);
+    const primaryGameTypes = [0, 8, 9, 10, 11];
     const formattedGames = Array.isArray(rawGames)
       ? rawGames
-          .filter((game: any) => game && game.name && game.category !== 5 && game.category !== 12 && game.category !== 14)
+          .map((game: any, igdbRank: number) => ({ ...game, _igdbRank: igdbRank }))
+          .filter((game: any) =>
+            game &&
+            game.name &&
+            game.category !== 5 &&
+            game.category !== 12 &&
+            game.category !== 14 &&
+            (mode !== "discover" || Boolean(game.cover?.url))
+          )
           .sort((a: any, b: any) => {
-            // 1. Prioriza jogos com capa
-            const aHasCover = a.cover?.url ? 1 : 0;
-            const bHasCover = b.cover?.url ? 1 : 0;
-            if (aHasCover !== bHasCover) return bHasCover - aHasCover;
+            const matchRank = (game: any): number => {
+              const names = [
+                game.name,
+                ...(Array.isArray(game.alternative_names)
+                  ? game.alternative_names.map((item: any) => item?.name)
+                  : []),
+              ]
+                .filter((name: unknown) => typeof name === "string")
+                .map((name: string) => normalizeSearchText(name));
+              if (names.some((name: string) => name === normalizedQuery)) return 0;
+              if (names.some((name: string) => name.startsWith(normalizedQuery))) return 1;
+              if (names.some((name: string) => name.includes(normalizedQuery))) return 2;
+              return 3;
+            };
 
-            // 2. Prioriza jogos principais (0), remakes (8), remasters (9), expansões (4, 2)
-            const mainCategories = [0, 8, 9, 10, 4, 2, 3];
-            const aIsMain = mainCategories.includes(a.category) ? 1 : 0;
-            const bIsMain = mainCategories.includes(b.category) ? 1 : 0;
-            if (aIsMain !== bIsMain) return bIsMain - aIsMain;
+            const aMatchRank = matchRank(a);
+            const bMatchRank = matchRank(b);
+            if (aMatchRank !== bMatchRank) return aMatchRank - bMatchRank;
 
-            // 3. Prioriza jogos avaliados / com nota
-            const aRating = a.total_rating ?? a.rating ?? 0;
-            const bRating = b.total_rating ?? b.rating ?? 0;
-            return bRating - aRating;
+            // Dentro do mesmo nível textual, jogos-base e versões completas vêm antes de DLCs.
+            const aType = typeof a.game_type === "number" ? a.game_type : a.category;
+            const bType = typeof b.game_type === "number" ? b.game_type : b.category;
+            const aTypeRank = primaryGameTypes.includes(aType) ? 0 : 1;
+            const bTypeRank = primaryGameTypes.includes(bType) ? 0 : 1;
+            if (aTypeRank !== bTypeRank) return aTypeRank - bTypeRank;
+
+            // Preserva a similaridade calculada pela IGDB; quantidade de votos só desempata.
+            if (a._igdbRank !== b._igdbRank) return a._igdbRank - b._igdbRank;
+            return (b.total_rating_count ?? b.rating_count ?? 0) -
+              (a.total_rating_count ?? a.rating_count ?? 0);
           })
           .slice(0, limit)
           .map((game: any) => ({

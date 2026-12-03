@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../repositories/repositories.dart';
 import '../services/services.dart';
 import '../viewmodels/viewmodels.dart';
@@ -48,7 +49,10 @@ class _MobileA2AppState extends State<MobileA2App> {
   }
 
   void _onAuthChanged() {
-    _libraryViewModel.updateCurrentUser(_authViewModel?.currentUser?.id, reload: true);
+    _libraryViewModel.updateCurrentUser(
+      _authViewModel?.currentUser?.id,
+      reload: true,
+    );
   }
 
   @override
@@ -76,10 +80,7 @@ class _MobileA2AppState extends State<MobileA2App> {
           seedColor: seedColor,
           brightness: Brightness.light,
         ),
-        appBarTheme: const AppBarTheme(
-          centerTitle: false,
-          elevation: 0,
-        ),
+        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -93,10 +94,7 @@ class _MobileA2AppState extends State<MobileA2App> {
           seedColor: seedColor,
           brightness: Brightness.dark,
         ),
-        appBarTheme: const AppBarTheme(
-          centerTitle: false,
-          elevation: 0,
-        ),
+        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(

@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/game.dart';
 import 'game_repository.dart';
 
@@ -14,12 +16,14 @@ class SupabaseGameRepository implements IGameRepository {
   RealtimeChannel? _realtimeChannel;
   StreamSubscription? _localSubscription;
   StreamSubscription? _authSubscription;
+  List<LibraryEntry> _lastKnownCloudEntries = const [];
+  bool _hasCloudSnapshot = false;
 
   SupabaseGameRepository({
     SupabaseClient? client,
     InMemoryGameRepository? localFallback,
-  })  : _supabaseClient = client,
-        _localFallback = localFallback ?? InMemoryGameRepository() {
+  }) : _supabaseClient = client,
+       _localFallback = localFallback ?? InMemoryGameRepository() {
     _init();
   }
 
@@ -47,20 +51,32 @@ class SupabaseGameRepository implements IGameRepository {
         _authSubscription = client.auth.onAuthStateChange.listen(
           (data) async {
             final session = data.session;
-            debugPrint('[SupabaseGameRepository] Sessão de autenticação atualizada (${data.event}).');
+            debugPrint(
+              '[SupabaseGameRepository] Sessão de autenticação atualizada (${data.event}).',
+            );
             if (session != null) {
-              final games = await getLibraryGames();
-              if (!_changeController.isClosed) {
-                _changeController.add(games);
+              try {
+                final games = await getLibraryGames();
+                if (!_changeController.isClosed) {
+                  _changeController.add(games);
+                }
+              } catch (error) {
+                debugPrint(
+                  '[SupabaseGameRepository] Falha ao recarregar biblioteca após autenticação: $error',
+                );
               }
             }
           },
           onError: (Object error, StackTrace stackTrace) {
-            debugPrint('[SupabaseGameRepository] Erro na stream de autenticação: $error');
+            debugPrint(
+              '[SupabaseGameRepository] Erro na stream de autenticação: $error',
+            );
           },
         );
       } catch (e) {
-        debugPrint('[SupabaseGameRepository] Erro ao assinar onAuthStateChange: $e');
+        debugPrint(
+          '[SupabaseGameRepository] Erro ao assinar onAuthStateChange: $e',
+        );
       }
     }
 
@@ -79,14 +95,24 @@ class SupabaseGameRepository implements IGameRepository {
             schema: 'public',
             table: 'library_entries',
             callback: (payload) async {
-              debugPrint('[SupabaseGameRepository] Mudança remota detectada via Realtime: ${payload.eventType}');
-              final games = await getLibraryGames();
-              _changeController.add(games);
+              debugPrint(
+                '[SupabaseGameRepository] Mudança remota detectada via Realtime: ${payload.eventType}',
+              );
+              try {
+                final games = await getLibraryGames();
+                _changeController.add(games);
+              } catch (error) {
+                debugPrint(
+                  '[SupabaseGameRepository] Falha ao aplicar atualização Realtime: $error',
+                );
+              }
             },
           )
           .subscribe();
     } catch (e) {
-      debugPrint('[SupabaseGameRepository] Não foi possível assinar canal Realtime: $e');
+      debugPrint(
+        '[SupabaseGameRepository] Não foi possível assinar canal Realtime: $e',
+      );
     }
   }
 
@@ -104,21 +130,27 @@ class SupabaseGameRepository implements IGameRepository {
             .from('library_entries')
             .select('*, game:games(*)')
             .eq('user_id', currentUser.id)
-            .order('created_at', ascending: false);
+            .order('updated_at', ascending: false);
 
         final entries = response
             .whereType<Map<String, dynamic>>()
             .map(LibraryEntry.fromSupabaseJson)
             .toList();
 
+        _lastKnownCloudEntries = entries;
+        _hasCloudSnapshot = true;
         return entries;
       } on PostgrestException catch (e) {
         debugPrint(
           '[SupabaseGameRepository] Consulta ao banco falhou: ${e.message} '
-          '(Código: ${e.code}). Utilizando armazenamento local.',
+          '(Código: ${e.code}). Preservando último estado da nuvem.',
         );
+        if (_hasCloudSnapshot) return List.of(_lastKnownCloudEntries);
+        rethrow;
       } catch (e) {
         debugPrint('[SupabaseGameRepository] Erro ao carregar da nuvem: $e');
+        if (_hasCloudSnapshot) return List.of(_lastKnownCloudEntries);
+        rethrow;
       }
     }
 
@@ -143,7 +175,13 @@ class SupabaseGameRepository implements IGameRepository {
           return LibraryEntry.fromSupabaseJson(response);
         }
       } catch (e) {
-        debugPrint('[SupabaseGameRepository] Erro ao buscar jogo $gameId na nuvem: $e');
+        debugPrint(
+          '[SupabaseGameRepository] Erro ao buscar jogo $gameId na nuvem: $e',
+        );
+        for (final entry in _lastKnownCloudEntries) {
+          if (entry.game.id == gameId) return entry;
+        }
+        rethrow;
       }
     }
 
@@ -156,6 +194,7 @@ class SupabaseGameRepository implements IGameRepository {
     GameStatus status, {
     String? notes,
     int? userRating,
+    bool isFavorite = false,
   }) async {
     final client = _client;
     final currentUser = client?.auth.currentUser;
@@ -163,10 +202,9 @@ class SupabaseGameRepository implements IGameRepository {
     if (client != null && currentUser != null) {
       try {
         // 1. Salva/atualiza o catálogo de jogos compartilhado na tabela 'games'
-        await client.from('games').upsert(
-          game.toGamesTableJson(),
-          onConflict: 'id',
-        );
+        await client
+            .from('games')
+            .upsert(game.toGamesTableJson(), onConflict: 'id');
 
         // 2. Salva a entrada na biblioteca pessoal do usuário
         final payload = {
@@ -175,6 +213,7 @@ class SupabaseGameRepository implements IGameRepository {
           'status': status.name,
           'notes': notes,
           'user_rating': userRating,
+          'is_favorite': isFavorite,
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         };
 
@@ -182,7 +221,9 @@ class SupabaseGameRepository implements IGameRepository {
             .from('library_entries')
             .upsert(payload, onConflict: 'user_id,game_id');
 
-        debugPrint('[SupabaseGameRepository] Jogo ${game.name} sincronizado na nuvem com sucesso.');
+        debugPrint(
+          '[SupabaseGameRepository] Jogo ${game.name} sincronizado na nuvem com sucesso.',
+        );
 
         final updatedList = await getLibraryGames();
         _changeController.add(updatedList);
@@ -190,19 +231,22 @@ class SupabaseGameRepository implements IGameRepository {
       } on PostgrestException catch (e) {
         debugPrint(
           '[SupabaseGameRepository] Erro de persistência no Supabase: ${e.message} '
-          '(Código: ${e.code}). Salvando localmente como fallback.',
+          '(Código: ${e.code}).',
         );
+        rethrow;
       } catch (e) {
         debugPrint('[SupabaseGameRepository] Erro na requisição Supabase: $e');
+        rethrow;
       }
     }
 
-    // Fallback local se não estiver logado ou em caso de falha de conexão/tabela inexistente
+    // Fallback local apenas quando não existe uma sessão autenticada.
     await _localFallback.saveGame(
       game,
       status,
       notes: notes,
       userRating: userRating,
+      isFavorite: isFavorite,
     );
     final fallbackList = await _localFallback.getLibraryGames();
     _changeController.add(fallbackList);
@@ -228,7 +272,10 @@ class SupabaseGameRepository implements IGameRepository {
         _changeController.add(updatedList);
         return;
       } catch (e) {
-        debugPrint('[SupabaseGameRepository] Erro ao atualizar status na nuvem: $e');
+        debugPrint(
+          '[SupabaseGameRepository] Erro ao atualizar status na nuvem: $e',
+        );
+        rethrow;
       }
     }
 
@@ -255,6 +302,7 @@ class SupabaseGameRepository implements IGameRepository {
         return;
       } catch (e) {
         debugPrint('[SupabaseGameRepository] Erro ao remover da nuvem: $e');
+        rethrow;
       }
     }
 

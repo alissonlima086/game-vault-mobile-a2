@@ -98,7 +98,10 @@ class Game {
       if (resolvedCoverUrl.startsWith('//')) {
         resolvedCoverUrl = 'https:$resolvedCoverUrl';
       }
-      resolvedCoverUrl = resolvedCoverUrl.replaceFirst('t_thumb', 't_cover_big');
+      resolvedCoverUrl = resolvedCoverUrl.replaceFirst(
+        't_thumb',
+        't_cover_big',
+      );
     }
 
     // Tratamento dos geneeros
@@ -130,7 +133,10 @@ class Game {
     if (json['first_release_date'] != null) {
       final raw = json['first_release_date'];
       if (raw is int) {
-        releaseDate = DateTime.fromMillisecondsSinceEpoch(raw * 1000, isUtc: true);
+        releaseDate = DateTime.fromMillisecondsSinceEpoch(
+          raw * 1000,
+          isUtc: true,
+        );
       } else if (raw is String) {
         releaseDate = DateTime.tryParse(raw);
       }
@@ -139,7 +145,10 @@ class Game {
       if (raw is String) {
         releaseDate = DateTime.tryParse(raw);
       } else if (raw is int) {
-        releaseDate = DateTime.fromMillisecondsSinceEpoch(raw * 1000, isUtc: true);
+        releaseDate = DateTime.fromMillisecondsSinceEpoch(
+          raw * 1000,
+          isUtc: true,
+        );
       }
     }
 
@@ -163,7 +172,9 @@ class Game {
     }
 
     return Game(
-      id: json['id'] is int ? json['id'] as int : int.tryParse(json['id'].toString()) ?? 0,
+      id: json['id'] is int
+          ? json['id'] as int
+          : int.tryParse(json['id'].toString()) ?? 0,
       name: json['name'] as String? ?? 'Jogo sem título',
       summary: json['summary'] as String?,
       storyline: json['storyline'] as String?,
@@ -245,6 +256,7 @@ class LibraryEntry {
   final DateTime? updatedAt;
   final String? notes;
   final int? userRating;
+  final bool isFavorite;
 
   const LibraryEntry({
     this.id,
@@ -255,6 +267,7 @@ class LibraryEntry {
     this.updatedAt,
     this.notes,
     this.userRating,
+    this.isFavorite = false,
   });
 
   LibraryEntry copyWith({
@@ -266,6 +279,7 @@ class LibraryEntry {
     DateTime? updatedAt,
     String? notes,
     int? userRating,
+    bool? isFavorite,
   }) {
     return LibraryEntry(
       id: id ?? this.id,
@@ -276,6 +290,7 @@ class LibraryEntry {
       updatedAt: updatedAt ?? this.updatedAt,
       notes: notes ?? this.notes,
       userRating: userRating ?? this.userRating,
+      isFavorite: isFavorite ?? this.isFavorite,
     );
   }
 
@@ -286,7 +301,9 @@ class LibraryEntry {
     if (json['game'] is Map) {
       final gameMap = Map<String, dynamic>.from(json['game'] as Map);
       if (gameMap['raw_data'] is Map) {
-        parsedGame = Game.fromJson(Map<String, dynamic>.from(gameMap['raw_data'] as Map));
+        parsedGame = Game.fromJson(
+          Map<String, dynamic>.from(gameMap['raw_data'] as Map),
+        );
       } else {
         parsedGame = Game.fromJson(gameMap);
       }
@@ -310,13 +327,12 @@ class LibraryEntry {
           : null,
       notes: json['notes'] as String?,
       userRating: json['user_rating'] as int?,
+      isFavorite: json['is_favorite'] as bool? ?? false,
     );
   }
 
   /// Converte para formato persistido na tabela associativa library_entries (100% normalizada)
-  Map<String, dynamic> toSupabaseJson({
-    String? currentUserId,
-  }) {
+  Map<String, dynamic> toSupabaseJson({String? currentUserId}) {
     final map = <String, dynamic>{
       if (id != null) 'id': id,
       'user_id': userId ?? currentUserId,
@@ -324,6 +340,7 @@ class LibraryEntry {
       'status': status.name,
       'notes': notes,
       'user_rating': userRating,
+      'is_favorite': isFavorite,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
     return map;

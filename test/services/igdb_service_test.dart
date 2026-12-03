@@ -43,19 +43,30 @@ void main() {
       expect(pokemonNoAccent.first.name, pokemonWithAccent.first.name);
     });
 
-    test('Deve priorizar busca por título antes de gênero ou sinopse', () async {
-      // Quando busca "Mario", deve trazer Super Mario, e não jogos cuja descrição contenha palavras aleatórias
-      final results = await service.searchGames('Mario');
-      for (final game in results) {
-        expect(game.name.toLowerCase().contains('mario'), isTrue);
-      }
-    });
+    test(
+      'Deve priorizar busca por título antes de gênero ou sinopse',
+      () async {
+        // Quando busca "Mario", deve trazer Super Mario, e não jogos cuja descrição contenha palavras aleatórias
+        final results = await service.searchGames('Mario');
+        for (final game in results) {
+          expect(game.name.toLowerCase().contains('mario'), isTrue);
+        }
+      },
+    );
 
     test('Deve recuperar recomendações por IDs no fallback', () async {
       final games = await service.getGamesByIds([26758, 7346]);
       expect(games.length, 2);
       expect(games.any((g) => g.name.contains('Mario')), isTrue);
       expect(games.any((g) => g.name.contains('Zelda')), isTrue);
+    });
+
+    test('Deve descobrir jogos sem exigir termo ou jogo-base', () async {
+      final games = await service.getDiscoverGames(limit: 8);
+
+      expect(games, hasLength(8));
+      expect(games.every((game) => game.name.isNotEmpty), isTrue);
+      expect(service.isFallbackMode, isTrue);
     });
   });
 }

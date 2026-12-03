@@ -21,6 +21,7 @@ void main() {
           game: testGame,
           status: GameStatus.playing,
           addedAt: DateTime.now(),
+          userRating: 9,
         ),
       );
 
@@ -30,6 +31,7 @@ void main() {
 
       expect(vm.isInLibrary, isTrue);
       expect(vm.selectedStatus, GameStatus.playing);
+      expect(vm.selectedRating, 9);
     });
 
     test('Deve permitir alterar status selecionado localmente', () async {
@@ -43,17 +45,29 @@ void main() {
 
       vm.setSelectedStatus(GameStatus.completed);
       expect(vm.selectedStatus, GameStatus.completed);
+
+      vm.setSelectedRating(7);
+      expect(vm.selectedRating, 7);
+      expect(() => vm.setSelectedRating(11), throwsArgumentError);
     });
 
     test('Deve salvar na biblioteca e atualizar estado', () async {
       when(() => mockRepo.getGameById(10)).thenAnswer((_) async => null);
-      when(() => mockRepo.saveGame(testGame, GameStatus.owned, notes: any(named: 'notes'), userRating: any(named: 'userRating')))
-          .thenAnswer((_) async {});
+      when(
+        () => mockRepo.saveGame(
+          testGame,
+          GameStatus.owned,
+          notes: any(named: 'notes'),
+          userRating: any(named: 'userRating'),
+          isFavorite: any(named: 'isFavorite'),
+        ),
+      ).thenAnswer((_) async {});
 
       final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
       await Future.delayed(Duration.zero);
 
       vm.setSelectedStatus(GameStatus.owned);
+      vm.setSelectedRating(9);
 
       // Ao salvar, getGameById retornará a entrada recém-salva
       when(() => mockRepo.getGameById(10)).thenAnswer(
@@ -61,13 +75,24 @@ void main() {
           game: testGame,
           status: GameStatus.owned,
           addedAt: DateTime.now(),
+          userRating: 9,
         ),
       );
 
       final success = await vm.saveToLibrary(notes: 'Excelente jogo');
       expect(success, isTrue);
       expect(vm.isInLibrary, isTrue);
-      expect(vm.feedbackMessage, contains('adicionado'));
+      expect(vm.feedbackMessage, contains('criado'));
+      expect(vm.selectedRating, 9);
+      verify(
+        () => mockRepo.saveGame(
+          testGame,
+          GameStatus.owned,
+          notes: 'Excelente jogo',
+          userRating: 9,
+          isFavorite: false,
+        ),
+      ).called(1);
     });
 
     test('Deve remover jogo da biblioteca', () async {
@@ -89,6 +114,46 @@ void main() {
       expect(success, isTrue);
       expect(vm.isInLibrary, isFalse);
       expect(vm.feedbackMessage, contains('removido'));
+    });
+
+    test('Deve salvar favorito como parte do log', () async {
+      when(() => mockRepo.getGameById(10)).thenAnswer((_) async => null);
+      when(
+        () => mockRepo.saveGame(
+          testGame,
+          GameStatus.wishlist,
+          notes: any(named: 'notes'),
+          userRating: any(named: 'userRating'),
+          isFavorite: any(named: 'isFavorite'),
+        ),
+      ).thenAnswer((_) async {});
+
+      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      await Future.delayed(Duration.zero);
+
+      when(() => mockRepo.getGameById(10)).thenAnswer(
+        (_) async => LibraryEntry(
+          game: testGame,
+          status: GameStatus.wishlist,
+          addedAt: DateTime.now(),
+          isFavorite: true,
+        ),
+      );
+
+      final success = await vm.saveToLibrary(isFavorite: true);
+
+      expect(success, isTrue);
+      expect(vm.isInLibrary, isTrue);
+      expect(vm.isFavorite, isTrue);
+      verify(
+        () => mockRepo.saveGame(
+          testGame,
+          GameStatus.wishlist,
+          notes: null,
+          userRating: null,
+          isFavorite: true,
+        ),
+      ).called(1);
     });
   });
 }

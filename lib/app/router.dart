@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/models.dart';
 import '../repositories/repositories.dart';
 import '../services/services.dart';
@@ -11,10 +12,13 @@ class AppRoutes {
   static const String search = '/search';
   static const String library = '/library';
   static const String details = '/details';
+  static const String login = '/login';
 }
 
 /// Mapear as URLs e injetar ViewModels da aplicação
 class AppRouter {
+  static Widget _selectable(Widget child) => SelectionArea(child: child);
+
   static Route<dynamic> onGenerateRoute(
     RouteSettings settings, {
     required IIgdbService igdbService,
@@ -28,48 +32,71 @@ class AppRouter {
     final path = uri.path.isEmpty ? AppRoutes.home : uri.path;
 
     switch (path) {
+      case AppRoutes.login:
+        final requestedRedirect = uri.queryParameters['redirect'];
+        final redirectRoute =
+            requestedRedirect != null &&
+                requestedRedirect.startsWith('/') &&
+                !requestedRedirect.startsWith('//') &&
+                !requestedRedirect.startsWith(AppRoutes.login)
+            ? requestedRedirect
+            : AppRoutes.home;
+        return MaterialPageRoute(
+          settings: RouteSettings(name: rawName),
+          builder: (context) => _selectable(
+            LoginView(viewModel: authViewModel, redirectRoute: redirectRoute),
+          ),
+        );
+
       case AppRoutes.home:
       case '/home':
         return MaterialPageRoute(
           settings: const RouteSettings(name: AppRoutes.home),
-          builder: (context) => MainNavigationShell(
-            igdbService: igdbService,
-            gameRepository: gameRepository,
-            searchViewModel: searchViewModel,
-            libraryViewModel: libraryViewModel,
-            authViewModel: authViewModel,
-            initialIndex: 0,
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 0,
+            ),
           ),
         );
 
       case AppRoutes.search:
         return MaterialPageRoute(
           settings: const RouteSettings(name: AppRoutes.search),
-          builder: (context) => MainNavigationShell(
-            igdbService: igdbService,
-            gameRepository: gameRepository,
-            searchViewModel: searchViewModel,
-            libraryViewModel: libraryViewModel,
-            authViewModel: authViewModel,
-            initialIndex: 1,
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 1,
+            ),
           ),
         );
 
       case AppRoutes.library:
         return MaterialPageRoute(
           settings: const RouteSettings(name: AppRoutes.library),
-          builder: (context) => MainNavigationShell(
-            igdbService: igdbService,
-            gameRepository: gameRepository,
-            searchViewModel: searchViewModel,
-            libraryViewModel: libraryViewModel,
-            authViewModel: authViewModel,
-            initialIndex: 2,
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 2,
+            ),
           ),
         );
 
       case AppRoutes.details:
         Game? game;
+        int? gameIdFromUrl;
         int sourceIndex = 0;
         if (settings.arguments is Game) {
           game = settings.arguments as Game;
@@ -82,25 +109,40 @@ class AppRouter {
             sourceIndex = map['sourceIndex'] as int;
           }
         } else if (uri.queryParameters.containsKey('id')) {
-          final id = int.tryParse(uri.queryParameters['id']!);
-          if (id != null) {
-            game = Game(
-              id: id,
-              name: uri.queryParameters['name'] ?? 'Jogo #$id',
-            );
-          }
+          gameIdFromUrl = int.tryParse(uri.queryParameters['id']!);
+        }
+
+        if (game == null && gameIdFromUrl != null) {
+          return MaterialPageRoute(
+            settings: RouteSettings(
+              name: '${AppRoutes.details}?id=$gameIdFromUrl',
+            ),
+            builder: (context) => _selectable(
+              _GameDetailsRouteLoader(
+                gameId: gameIdFromUrl!,
+                sourceIndex: sourceIndex,
+                igdbService: igdbService,
+                gameRepository: gameRepository,
+                searchViewModel: searchViewModel,
+                libraryViewModel: libraryViewModel,
+                authViewModel: authViewModel,
+              ),
+            ),
+          );
         }
 
         if (game == null) {
           return MaterialPageRoute(
             settings: const RouteSettings(name: AppRoutes.home),
-            builder: (context) => MainNavigationShell(
-              igdbService: igdbService,
-              gameRepository: gameRepository,
-              searchViewModel: searchViewModel,
-              libraryViewModel: libraryViewModel,
-              authViewModel: authViewModel,
-              initialIndex: 0,
+            builder: (context) => _selectable(
+              MainNavigationShell(
+                igdbService: igdbService,
+                gameRepository: gameRepository,
+                searchViewModel: searchViewModel,
+                libraryViewModel: libraryViewModel,
+                authViewModel: authViewModel,
+                initialIndex: 0,
+              ),
             ),
           );
         }
@@ -110,30 +152,158 @@ class AppRouter {
             name: '${AppRoutes.details}?id=${game.id}',
             arguments: settings.arguments ?? game,
           ),
-          builder: (context) => MainNavigationShell(
-            igdbService: igdbService,
-            gameRepository: gameRepository,
-            searchViewModel: searchViewModel,
-            libraryViewModel: libraryViewModel,
-            authViewModel: authViewModel,
-            initialIndex: sourceIndex,
-            selectedGame: game,
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: sourceIndex,
+              selectedGame: game,
+            ),
           ),
         );
 
       default:
         return MaterialPageRoute(
           settings: const RouteSettings(name: AppRoutes.home),
-          builder: (context) => MainNavigationShell(
-            igdbService: igdbService,
-            gameRepository: gameRepository,
-            searchViewModel: searchViewModel,
-            libraryViewModel: libraryViewModel,
-            authViewModel: authViewModel,
-            initialIndex: 0,
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 0,
+            ),
           ),
         );
     }
+  }
+}
+
+/// Resolve os dados completos quando a tela de detalhes é aberta diretamente
+/// pela URL, situação em que não existe um objeto [Game] em memória.
+class _GameDetailsRouteLoader extends StatefulWidget {
+  final int gameId;
+  final int sourceIndex;
+  final IIgdbService igdbService;
+  final IGameRepository gameRepository;
+  final SearchViewModel searchViewModel;
+  final LibraryViewModel libraryViewModel;
+  final AuthViewModel? authViewModel;
+
+  const _GameDetailsRouteLoader({
+    required this.gameId,
+    required this.sourceIndex,
+    required this.igdbService,
+    required this.gameRepository,
+    required this.searchViewModel,
+    required this.libraryViewModel,
+    required this.authViewModel,
+  });
+
+  @override
+  State<_GameDetailsRouteLoader> createState() =>
+      _GameDetailsRouteLoaderState();
+}
+
+class _GameDetailsRouteLoaderState extends State<_GameDetailsRouteLoader> {
+  Game? _game;
+  Object? _error;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadGame();
+  }
+
+  Future<void> _loadGame() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      Game? resolvedGame;
+      Object? serviceError;
+
+      try {
+        final games = await widget.igdbService.getGamesByIds([widget.gameId]);
+        for (final game in games) {
+          if (game.id == widget.gameId) {
+            resolvedGame = game;
+            break;
+          }
+        }
+      } catch (error) {
+        serviceError = error;
+      }
+
+      resolvedGame ??= (await widget.gameRepository.getGameById(widget.gameId))
+          ?.game;
+
+      if (resolvedGame == null) {
+        throw serviceError ?? StateError('Jogo não encontrado.');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _game = resolvedGame;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_game != null) {
+      return MainNavigationShell(
+        igdbService: widget.igdbService,
+        gameRepository: widget.gameRepository,
+        searchViewModel: widget.searchViewModel,
+        libraryViewModel: widget.libraryViewModel,
+        authViewModel: widget.authViewModel,
+        initialIndex: widget.sourceIndex,
+        selectedGame: _game,
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Detalhes do jogo')),
+      body: Center(
+        child: _isLoading
+            ? const CircularProgressIndicator()
+            : Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined, size: 48),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Não foi possível carregar os dados do jogo.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _error == null ? null : _loadGame,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Tentar novamente'),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
   }
 }
 
@@ -201,7 +371,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       _ownsAuthViewModel = true;
     }
 
-    if (_authViewModel != null && (_ownsAuthViewModel || _ownsLibraryViewModel)) {
+    if (_authViewModel != null &&
+        (_ownsAuthViewModel || _ownsLibraryViewModel)) {
       _libraryViewModel.updateCurrentUser(_authViewModel!.currentUser?.id);
       _authViewModel!.addListener(_onAuthChanged);
       _attachedAuthListener = true;
@@ -220,7 +391,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   void _onAuthChanged() {
-    _libraryViewModel.updateCurrentUser(_authViewModel?.currentUser?.id, reload: true);
+    _libraryViewModel.updateCurrentUser(
+      _authViewModel?.currentUser?.id,
+      reload: true,
+    );
   }
 
   @override
@@ -269,19 +443,25 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   void _navigateToLogin() {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      AppRoutes.home,
-      (route) => false,
+    final String redirectRoute;
+    if (widget.selectedGame != null) {
+      redirectRoute = '${AppRoutes.details}?id=${widget.selectedGame!.id}';
+    } else if (_currentIndex == 2) {
+      redirectRoute = AppRoutes.library;
+    } else if (_currentIndex == 1) {
+      redirectRoute = AppRoutes.search;
+    } else {
+      redirectRoute = AppRoutes.home;
+    }
+    Navigator.of(context).pushNamed(
+      '${AppRoutes.login}?redirect=${Uri.encodeQueryComponent(redirectRoute)}',
     );
   }
 
   void _navigateToDetails(Game game) {
     Navigator.of(context).pushNamed(
       '${AppRoutes.details}?id=${game.id}',
-      arguments: {
-        'game': game,
-        'sourceIndex': _currentIndex,
-      },
+      arguments: {'game': game, 'sourceIndex': _currentIndex},
     );
   }
 
@@ -293,13 +473,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       }
       switch (index) {
         case 0:
-          Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
+          Navigator.of(context)
+              .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
           break;
         case 1:
-          Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.search, (route) => false);
+          Navigator.of(context)
+              .pushNamedAndRemoveUntil(AppRoutes.search, (route) => false);
           break;
         case 2:
-          Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.library, (route) => false);
+          Navigator.of(context)
+              .pushNamedAndRemoveUntil(AppRoutes.library, (route) => false);
           break;
       }
       return;
@@ -333,9 +516,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       final screens = [
         HomeView(
           libraryViewModel: _libraryViewModel,
+          igdbService: widget.igdbService,
           authViewModel: _authViewModel,
-          onNavigateToSearch: () => Navigator.of(context).pushReplacementNamed(AppRoutes.search),
-          onNavigateToLibrary: () => Navigator.of(context).pushReplacementNamed(AppRoutes.library),
+          onNavigateToSearch: () =>
+              Navigator.of(context).pushReplacementNamed(AppRoutes.search),
+          onNavigateToLibrary: () =>
+              Navigator.of(context).pushReplacementNamed(AppRoutes.library),
+          onNavigateToLogin: _navigateToLogin,
           onGameSelected: _navigateToDetails,
         ),
         SearchView(
@@ -346,7 +533,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           viewModel: _libraryViewModel,
           authViewModel: _authViewModel,
           onGameSelected: _navigateToDetails,
-          onNavigateToSearch: () => Navigator.of(context).pushReplacementNamed(AppRoutes.search),
+          onNavigateToSearch: () =>
+              Navigator.of(context).pushReplacementNamed(AppRoutes.search),
           onNavigateToLogin: _navigateToLogin,
         ),
       ];

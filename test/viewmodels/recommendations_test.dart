@@ -9,7 +9,15 @@ class MockRecommendationService implements IIgdbService {
   bool get isFallbackMode => false;
 
   @override
-  Future<List<Game>> searchGames(String query, {int limit = 20}) async => [];
+  Future<List<Game>> searchGames(
+    String query, {
+    int limit = 20,
+    IgdbSearchFilters filters = const IgdbSearchFilters(),
+    IgdbSearchMode searchMode = IgdbSearchMode.similarity,
+  }) async => [];
+
+  @override
+  Future<List<Game>> getDiscoverGames({int limit = 12}) async => [];
 
   @override
   Future<List<Game>> getGamesByIds(List<int> ids) async {
@@ -42,42 +50,51 @@ void main() {
       igdbService = MockRecommendationService();
     });
 
-    test('Deve carregar recomendações de jogos semelhantes via serviço IGDB', () async {
-      final viewModel = GameDetailsViewModel(
-        game: gameWithSimilar,
-        repo: repository,
-        igdbService: igdbService,
-      );
+    test(
+      'Deve carregar recomendações de jogos semelhantes via serviço IGDB',
+      () async {
+        final viewModel = GameDetailsViewModel(
+          game: gameWithSimilar,
+          repo: repository,
+          igdbService: igdbService,
+        );
 
-      // Espera inicialização assíncrona
-      await Future.delayed(const Duration(milliseconds: 10));
+        // Espera inicialização assíncrona
+        await Future.delayed(const Duration(milliseconds: 10));
 
-      expect(viewModel.similarGames, hasLength(3));
-      expect(viewModel.similarGames.first.name, equals('Jogo Semelhante 1942'));
-      expect(viewModel.loadingSimilar, isFalse);
+        expect(viewModel.similarGames, hasLength(3));
+        expect(
+          viewModel.similarGames.first.name,
+          equals('Jogo Semelhante 1942'),
+        );
+        expect(viewModel.loadingSimilar, isFalse);
 
-      viewModel.dispose();
-    });
+        viewModel.dispose();
+      },
+    );
 
-    test('Deve manter lista de semelhantes vazia se game não possuir similarGames', () async {
-      final gameWithoutSimilar = Game(
-        id: 101,
-        name: 'Jogo Indie Único',
-        similarGames: const [],
-      );
+    test(
+      'Deve manter lista de semelhantes vazia se game não possuir similarGames',
+      () async {
+        final gameWithoutSimilar = Game(
+          id: 101,
+          name: 'Jogo Indie Único',
+          similarGames: const [],
+        );
 
-      final viewModel = GameDetailsViewModel(
-        game: gameWithoutSimilar,
-        repo: repository,
-        igdbService: igdbService,
-      );
+        final viewModel = GameDetailsViewModel(
+          game: gameWithoutSimilar,
+          repo: repository,
+          igdbService: igdbService,
+        );
 
-      await Future.delayed(const Duration(milliseconds: 10));
+        await Future.delayed(const Duration(milliseconds: 10));
 
-      expect(viewModel.similarGames, isEmpty);
-      expect(viewModel.loadingSimilar, isFalse);
+        expect(viewModel.similarGames, isEmpty);
+        expect(viewModel.loadingSimilar, isFalse);
 
-      viewModel.dispose();
-    });
+        viewModel.dispose();
+      },
+    );
   });
 }

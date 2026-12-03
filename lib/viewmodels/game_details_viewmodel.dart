@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/game.dart';
 import '../repositories/game_repository.dart';
 import '../services/igdb_service.dart';
@@ -11,6 +12,7 @@ class GameDetailsViewModel extends ChangeNotifier {
 
   LibraryEntry? _entry;
   GameStatus _selectedStatus = GameStatus.wishlist;
+  int? _selectedRating;
   bool _isLoading = true;
   bool _isSaving = false;
   String? _feedbackMessage;
@@ -23,14 +25,16 @@ class GameDetailsViewModel extends ChangeNotifier {
     required IGameRepository repo,
     this.igdbService,
     this.isAuthenticatedCheck,
-  })  : repository = repo {
+  }) : repository = repo {
     _loadStatus();
     _loadSimilarGames();
   }
 
   LibraryEntry? get entry => _entry;
   bool get isInLibrary => _entry != null;
+  bool get isFavorite => _entry?.isFavorite ?? false;
   GameStatus get selectedStatus => _selectedStatus;
+  int? get selectedRating => _selectedRating;
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
   String? get feedbackMessage => _feedbackMessage;
@@ -45,6 +49,7 @@ class GameDetailsViewModel extends ChangeNotifier {
       _entry = await repository.getGameById(game.id);
       if (_entry != null) {
         _selectedStatus = _entry!.status;
+        _selectedRating = _entry!.userRating;
       }
     } finally {
       _isLoading = false;
@@ -62,7 +67,9 @@ class GameDetailsViewModel extends ChangeNotifier {
       final results = await igdbService!.getGamesByIds(game.similarGames);
       _similarGames = results;
     } catch (e) {
-      debugPrint('[GameDetailsViewModel] Erro ao carregar jogos recomendados: $e');
+      debugPrint(
+        '[GameDetailsViewModel] Erro ao carregar jogos recomendados: $e',
+      );
     } finally {
       _loadingSimilar = false;
       notifyListeners();
@@ -74,10 +81,27 @@ class GameDetailsViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSelectedRating(int? rating) {
+    if (rating != null && (rating < 1 || rating > 10)) {
+      throw ArgumentError.value(
+        rating,
+        'rating',
+        'A avaliação deve estar entre 1 e 10.',
+      );
+    }
+    _selectedRating = rating;
+    notifyListeners();
+  }
+
   /// Salva ou atualiza o status do jogo na biblioteca.
-  Future<bool> saveToLibrary({String? notes, int? rating}) async {
+  Future<bool> saveToLibrary({
+    String? notes,
+    int? rating,
+    bool? isFavorite,
+  }) async {
     if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
-      _feedbackMessage = 'Você precisa estar logado para adicionar jogos à sua biblioteca.';
+      _feedbackMessage =
+          'Você precisa estar logado para adicionar jogos à sua biblioteca.';
       notifyListeners();
       return false;
     }
@@ -86,15 +110,22 @@ class GameDetailsViewModel extends ChangeNotifier {
     _feedbackMessage = null;
     notifyListeners();
 
+    final wasInLibrary = isInLibrary;
+
     try {
+      final ratingToSave = rating ?? _selectedRating;
       await repository.saveGame(
         game,
         _selectedStatus,
         notes: notes,
-        userRating: rating,
+        userRating: ratingToSave,
+        isFavorite: isFavorite ?? this.isFavorite,
       );
       _entry = await repository.getGameById(game.id);
-      _feedbackMessage = '${game.name} foi adicionado à sua biblioteca como "${_selectedStatus.label}"!';
+      _selectedRating = _entry?.userRating ?? ratingToSave;
+      _feedbackMessage = wasInLibrary
+          ? 'Log de ${game.name} atualizado com sucesso!'
+          : 'Log de ${game.name} criado com sucesso!';
       return true;
     } catch (e) {
       _feedbackMessage = 'Erro ao salvar jogo na biblioteca.';
@@ -108,7 +139,8 @@ class GameDetailsViewModel extends ChangeNotifier {
   /// Remove o jogo da biblioteca.
   Future<bool> removeFromLibrary() async {
     if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
-      _feedbackMessage = 'Você precisa estar logado para gerenciar sua biblioteca.';
+      _feedbackMessage =
+          'Você precisa estar logado para gerenciar sua biblioteca.';
       notifyListeners();
       return false;
     }
@@ -120,6 +152,8 @@ class GameDetailsViewModel extends ChangeNotifier {
     try {
       await repository.removeGame(game.id);
       _entry = null;
+      _selectedRating = null;
+      _selectedStatus = GameStatus.wishlist;
       _feedbackMessage = '${game.name} foi removido da sua biblioteca.';
       return true;
     } catch (e) {

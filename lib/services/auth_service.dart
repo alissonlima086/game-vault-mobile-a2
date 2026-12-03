@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/user.dart';
 import 'web_redirect_stub.dart'
     if (dart.library.js_interop) 'web_redirect_web.dart';
@@ -68,13 +70,15 @@ class SupabaseAuthService implements IAuthService {
   Future<bool> signInWithGoogle() async {
     final client = _client;
     if (client == null) {
-      debugPrint('[AuthService] Supabase não inicializado. Não é possível iniciar OAuth.');
+      debugPrint(
+        '[AuthService] Supabase não inicializado. Não é possível iniciar OAuth.',
+      );
       return false;
     }
 
-    // Na Web, usa a origem atual (ex.: http://localhost:3000/) para manter o PKCE no mesmo origin
+    // Na Web, retorna para a própria rota /login, preservando o destino solicitado.
     final redirectTo = kIsWeb
-        ? '${Uri.base.origin}/'
+        ? Uri.base.toString()
         : 'br.edu.exemplo.auth://login-callback/';
 
     try {

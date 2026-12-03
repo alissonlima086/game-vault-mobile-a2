@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../models/game.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/game_details_viewmodel.dart';
+import '../widgets/star_rating.dart';
 
 class GameDetailsView extends StatefulWidget {
   final GameDetailsViewModel viewModel;
@@ -23,21 +25,6 @@ class GameDetailsView extends StatefulWidget {
 }
 
 class _GameDetailsViewState extends State<GameDetailsView> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _notesController;
-
-  @override
-  void initState() {
-    super.initState();
-    _notesController = TextEditingController(text: widget.viewModel.entry?.notes);
-  }
-
-  @override
-  void dispose() {
-    _notesController.dispose();
-    super.dispose();
-  }
-
   bool get _isAuthRequired =>
       widget.authViewModel != null && !widget.authViewModel!.isAuthenticated;
 
@@ -77,69 +64,37 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     }
   }
 
-  Future<void> _handleSave() async {
+  Future<void> _openLogEditor() async {
     if (_isAuthRequired) {
       await _showLoginRequiredDialog();
       return;
     }
 
-    if (_formKey.currentState?.validate() ?? false) {
-      final success = await widget.viewModel.saveToLibrary(
-        notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
-      );
-      if (mounted && success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.viewModel.feedbackMessage ?? 'Jogo salvo na biblioteca!',
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: widget.viewModel.selectedStatus.color,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _handleRemove() async {
-    if (_isAuthRequired) {
-      await _showLoginRequiredDialog();
-      return;
-    }
-
-    final confirmed = await showDialog<bool>(
+    final result = await showModalBottomSheet<_LogEditorResult>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remover da Biblioteca'),
-        content: Text('Deseja remover "${widget.viewModel.game.name}" da sua biblioteca?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Remover'),
-          ),
-        ],
-      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (context) => _LogEditorSheet(viewModel: widget.viewModel),
     );
 
-    if (confirmed == true && mounted) {
-      final success = await widget.viewModel.removeFromLibrary();
-      if (mounted && success) {
-        _notesController.clear();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.viewModel.feedbackMessage ?? 'Jogo removido com sucesso.',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    }
+    if (!mounted || result == null) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          widget.viewModel.feedbackMessage ??
+              (result == _LogEditorResult.removed
+                  ? 'Jogo removido da biblioteca.'
+                  : 'Log salvo com sucesso.'),
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: result == _LogEditorResult.saved
+            ? widget.viewModel.selectedStatus.color
+            : null,
+      ),
+    );
   }
 
   @override
@@ -156,7 +111,8 @@ class _GameDetailsViewState extends State<GameDetailsView> {
             : IconButton(
                 icon: const Icon(Icons.arrow_back),
                 tooltip: 'Voltar',
-                onPressed: () => Navigator.of(context).pushReplacementNamed('/'),
+                onPressed: () =>
+                    Navigator.of(context).pushReplacementNamed('/'),
               ),
       ),
       body: ListenableBuilder(
@@ -176,12 +132,13 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                     _buildHeaderSection(context, game, colorScheme),
                     const SizedBox(height: 24),
 
-                    // Formulário de Status e Adição à Biblioteca
-                    _buildStatusForm(context, colorScheme),
+                    // Criação/edição do registro pessoal na biblioteca
+                    _buildLogButton(context),
                     const SizedBox(height: 24),
 
                     // Sinopse / Descrição
-                    if (game.summary != null && game.summary!.trim().isNotEmpty) ...[
+                    if (game.summary != null &&
+                        game.summary!.trim().isNotEmpty) ...[
                       Text(
                         'Sinopse',
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -201,7 +158,8 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                     ],
 
                     // Enredo (Storyline)
-                    if (game.storyline != null && game.storyline!.trim().isNotEmpty) ...[
+                    if (game.storyline != null &&
+                        game.storyline!.trim().isNotEmpty) ...[
                       Text(
                         'Enredo',
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -256,7 +214,10 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     );
   }
 
-  Widget _buildSimilarGamesSection(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildSimilarGamesSection(
+    BuildContext context,
+    ColorScheme colorScheme,
+  ) {
     final vm = widget.viewModel;
 
     if (vm.loadingSimilar) {
@@ -297,9 +258,8 @@ class _GameDetailsViewState extends State<GameDetailsView> {
             const SizedBox(width: 8),
             Text(
               'Jogos Semelhantes Recomendados',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -328,7 +288,9 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                   width: 115,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.outlineVariant.withAlpha(70)),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withAlpha(70),
+                    ),
                     color: colorScheme.surfaceContainerHighest.withAlpha(40),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -369,7 +331,11 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     );
   }
 
-  Widget _buildHeaderSection(BuildContext context, Game game, ColorScheme colorScheme) {
+  Widget _buildHeaderSection(
+    BuildContext context,
+    Game game,
+    ColorScheme colorScheme,
+  ) {
     final dateFormat = DateFormat('dd/MM/yyyy');
     final formattedDate = game.firstReleaseDate != null
         ? dateFormat.format(game.firstReleaseDate!)
@@ -411,9 +377,8 @@ class _GameDetailsViewState extends State<GameDetailsView> {
           children: [
             Text(
               game.name,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
 
@@ -426,11 +391,18 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.star, color: Colors.amber, size: 20),
+                      Icon(
+                        Icons.query_stats,
+                        color: colorScheme.primary,
+                        size: 20,
+                      ),
                       const SizedBox(width: 4),
                       Text(
-                        '${game.rating!.toStringAsFixed(1)} / 100',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        'Nota IGDB: ${game.rating!.toStringAsFixed(1)} / 100',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -438,11 +410,18 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.calendar_today_outlined, size: 16, color: colorScheme.onSurfaceVariant),
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       formattedDate,
-                      style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -457,15 +436,23 @@ class _GameDetailsViewState extends State<GameDetailsView> {
                 runSpacing: 6,
                 children: game.genres.map((genre) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: colorScheme.outlineVariant.withAlpha(80)),
+                      border: Border.all(
+                        color: colorScheme.outlineVariant.withAlpha(80),
+                      ),
                     ),
                     child: Text(
                       genre,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   );
                 }).toList(),
@@ -477,11 +464,7 @@ class _GameDetailsViewState extends State<GameDetailsView> {
         if (isNarrow) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              coverWidget,
-              const SizedBox(height: 16),
-              detailsWidget,
-            ],
+            children: [coverWidget, const SizedBox(height: 16), detailsWidget],
           );
         }
 
@@ -497,146 +480,20 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     );
   }
 
-  Widget _buildStatusForm(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildLogButton(BuildContext context) {
     final vm = widget.viewModel;
 
-    return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerHighest.withAlpha(80),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withAlpha(70)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Gerenciar na Biblioteca',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  if (vm.isInLibrary)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: vm.entry!.status.color.withAlpha(30),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: vm.entry!.status.color.withAlpha(90)),
-                      ),
-                      child: Text(
-                        'Na Biblioteca',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: vm.entry!.status.color,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // Seletor de Status (Segmented Button / Radio Options)
-              Text(
-                'Status do Jogo:',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: GameStatus.values.map((status) {
-                  final isSelected = vm.selectedStatus == status;
-                  return ChoiceChip(
-                    avatar: Icon(
-                      status.icon,
-                      size: 16,
-                      color: isSelected ? Colors.white : status.color,
-                    ),
-                    label: Text(status.label),
-                    selected: isSelected,
-                    selectedColor: status.color,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : colorScheme.onSurface,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                    onSelected: (selected) {
-                      if (selected) {
-                        vm.setSelectedStatus(status);
-                      }
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-
-              // Campo opcional de Anotações Pessoais
-              TextFormField(
-                controller: _notesController,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: 'Anotações pessoais (opcional)',
-                  hintText: 'Ex: Joguei no PC com amigos...',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: colorScheme.surface,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Botões de Ação
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: vm.isSaving ? null : _handleSave,
-                      icon: vm.isSaving
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : Icon(vm.isInLibrary ? Icons.check : Icons.add),
-                      label: Text(
-                        vm.isInLibrary ? 'Atualizar na Biblioteca' : 'Adicionar à Biblioteca',
-                      ),
-                    ),
-                  ),
-                  if (vm.isInLibrary) ...[
-                    const SizedBox(width: 10),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colorScheme.error,
-                        side: BorderSide(color: colorScheme.error.withAlpha(120)),
-                      ),
-                      onPressed: vm.isSaving ? null : _handleRemove,
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Remover'),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        FilledButton.icon(
+          onPressed: vm.isLoading || vm.isSaving ? null : _openLogEditor,
+          icon: Icon(
+            vm.isInLibrary ? Icons.edit_note : Icons.add_comment_outlined,
           ),
+          label: Text(vm.isInLibrary ? 'Editar log' : 'Criar log'),
         ),
-      ),
+      ],
     );
   }
 
@@ -646,6 +503,220 @@ class _GameDetailsViewState extends State<GameDetailsView> {
         Icons.sports_esports,
         size: 48,
         color: colorScheme.onSurfaceVariant.withAlpha(120),
+      ),
+    );
+  }
+}
+
+enum _LogEditorResult { saved, removed }
+
+class _LogEditorSheet extends StatefulWidget {
+  final GameDetailsViewModel viewModel;
+
+  const _LogEditorSheet({required this.viewModel});
+
+  @override
+  State<_LogEditorSheet> createState() => _LogEditorSheetState();
+}
+
+class _LogEditorSheetState extends State<_LogEditorSheet> {
+  late final TextEditingController _notesController;
+  late GameStatus _status;
+  int? _rating;
+  late bool _isFavorite;
+
+  @override
+  void initState() {
+    super.initState();
+    _notesController = TextEditingController(
+      text: widget.viewModel.entry?.notes,
+    );
+    _status = widget.viewModel.selectedStatus;
+    _rating = widget.viewModel.selectedRating;
+    _isFavorite = widget.viewModel.isFavorite;
+  }
+
+  @override
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    widget.viewModel.setSelectedStatus(_status);
+    widget.viewModel.setSelectedRating(_rating);
+    final notes = _notesController.text.trim();
+    final success = await widget.viewModel.saveToLibrary(
+      notes: notes.isEmpty ? null : notes,
+      rating: _rating,
+      isFavorite: _isFavorite,
+    );
+    if (success && mounted) {
+      Navigator.of(context).pop(_LogEditorResult.saved);
+    }
+  }
+
+  Future<void> _remove() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover da biblioteca'),
+        content: Text(
+          'Deseja remover o log de "${widget.viewModel.game.name}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    final success = await widget.viewModel.removeFromLibrary();
+    if (success && mounted) {
+      Navigator.of(context).pop(_LogEditorResult.removed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return ListenableBuilder(
+      listenable: widget.viewModel,
+      builder: (context, _) => AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.viewModel.isInLibrary ? 'Editar log' : 'Criar log',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                widget.viewModel.game.name,
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 20),
+              Text('Status', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: GameStatus.values.map((status) {
+                  final selected = _status == status;
+                  return ChoiceChip(
+                    avatar: Icon(
+                      status.icon,
+                      size: 16,
+                      color: selected ? Colors.white : status.color,
+                    ),
+                    label: Text(status.label),
+                    selected: selected,
+                    selectedColor: status.color,
+                    labelStyle: TextStyle(
+                      color: selected ? Colors.white : colorScheme.onSurface,
+                    ),
+                    onSelected: widget.viewModel.isSaving
+                        ? null
+                        : (value) {
+                            if (value) setState(() => _status = status);
+                          },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 20),
+              FilterChip(
+                avatar: Icon(
+                  _isFavorite ? Icons.favorite : Icons.favorite_border,
+                  color: _isFavorite ? Colors.white : Colors.red,
+                ),
+                label: const Text('Favorito'),
+                selected: _isFavorite,
+                selectedColor: Colors.red,
+                labelStyle: TextStyle(
+                  color: _isFavorite ? Colors.white : colorScheme.onSurface,
+                  fontWeight: _isFavorite ? FontWeight.bold : FontWeight.normal,
+                ),
+                onSelected: widget.viewModel.isSaving
+                    ? null
+                    : (value) => setState(() => _isFavorite = value),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Minha avaliação (opcional)',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              StarRatingInput(
+                rating: _rating,
+                onChanged: widget.viewModel.isSaving
+                    ? (_) {}
+                    : (value) => setState(() => _rating = value),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _notesController,
+                maxLines: 3,
+                enabled: !widget.viewModel.isSaving,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  labelText: 'Anotações pessoais (opcional)',
+                  hintText: 'Ex: Joguei no PC com amigos...',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  if (widget.viewModel.isInLibrary) ...[
+                    IconButton.outlined(
+                      tooltip: 'Remover da biblioteca',
+                      onPressed: widget.viewModel.isSaving ? null : _remove,
+                      color: colorScheme.error,
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: widget.viewModel.isSaving ? null : _save,
+                      icon: widget.viewModel.isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: const Text('Salvar log'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'app/app.dart';
 import 'repositories/repositories.dart';
 import 'services/services.dart';
@@ -15,18 +16,24 @@ Future<void> main() async {
     debugPrint('Aviso: Arquivo .env não pôde ser carregado via asset: $e');
   }
 
-  final rawUrl = (dotenv.env['SUPABASE_URL'] ??
-      const String.fromEnvironment('SUPABASE_URL')).trim();
-  final supabasePublishableKey = (dotenv.env['SUPABASE_PUBLISHABLE_KEY'] ??
-      dotenv.env['SUPABASE_ANON_KEY'] ??
-      const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY')).trim();
+  final rawUrl =
+      (dotenv.env['SUPABASE_URL'] ??
+              const String.fromEnvironment('SUPABASE_URL'))
+          .trim();
+  final supabasePublishableKey =
+      (dotenv.env['SUPABASE_PUBLISHABLE_KEY'] ??
+              dotenv.env['SUPABASE_ANON_KEY'] ??
+              const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'))
+          .trim();
 
   // Normalização da URL do Supabase para garantir que aponte para a raiz (sem /rest/v1)
   String supabaseUrl = rawUrl;
   if (rawUrl.isNotEmpty) {
     final uri = Uri.tryParse(rawUrl);
     if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
-      final portSuffix = (uri.hasPort && uri.port != 443 && uri.port != 80) ? ':${uri.port}' : '';
+      final portSuffix = (uri.hasPort && uri.port != 443 && uri.port != 80)
+          ? ':${uri.port}'
+          : '';
       supabaseUrl = '${uri.scheme}://${uri.host}$portSuffix';
     } else {
       supabaseUrl = rawUrl.replaceAll(RegExp(r'/+(rest/v1)?/?$'), '');

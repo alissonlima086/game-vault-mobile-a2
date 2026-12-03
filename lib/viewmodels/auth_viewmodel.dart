@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../services/auth_service.dart';
 
 enum AuthStatus {
@@ -31,7 +33,8 @@ class AuthViewModel extends ChangeNotifier {
   AuthStatus get status => _status;
   AppUser? get currentUser => _currentUser;
   String? get errorMessage => _errorMessage;
-  bool get isAuthenticated => _status == AuthStatus.authenticated && _currentUser != null;
+  bool get isAuthenticated =>
+      _status == AuthStatus.authenticated && _currentUser != null;
 
   void _init() {
     _currentUser = authService.currentUser;
@@ -77,7 +80,9 @@ class AuthViewModel extends ChangeNotifier {
         notifyListeners();
         return false;
       }
-      if (started && _status == AuthStatus.authenticating && _currentUser == null) {
+      if (started &&
+          _status == AuthStatus.authenticating &&
+          _currentUser == null) {
         _authTimeoutTimer = Timer(authenticatingTimeout, () {
           if (_status == AuthStatus.authenticating && _currentUser == null) {
             _status = AuthStatus.unauthenticated;
