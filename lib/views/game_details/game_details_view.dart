@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/game.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/game_details_viewmodel.dart';
 
 class GameDetailsView extends StatefulWidget {
   final GameDetailsViewModel viewModel;
+  final AuthViewModel? authViewModel;
   final Function(Game game)? onSelectSimilarGame;
+  final VoidCallback? onNavigateToLogin;
 
   const GameDetailsView({
     super.key,
     required this.viewModel,
+    this.authViewModel,
     this.onSelectSimilarGame,
+    this.onNavigateToLogin,
   });
 
   @override
@@ -33,7 +38,51 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     super.dispose();
   }
 
+  bool get _isAuthRequired =>
+      widget.authViewModel != null && !widget.authViewModel!.isAuthenticated;
+
+  Future<void> _showLoginRequiredDialog() async {
+    final goToLogin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          Icons.lock_outline,
+          size: 32,
+          color: Theme.of(ctx).colorScheme.primary,
+        ),
+        title: const Text('Login necessário'),
+        content: const Text(
+          'Você precisa estar logado para adicionar jogos à sua biblioteca. Deseja ir para a tela de login?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.login, size: 18),
+            label: const Text('Ir para Login'),
+          ),
+        ],
+      ),
+    );
+
+    if (goToLogin == true && mounted) {
+      if (widget.onNavigateToLogin != null) {
+        widget.onNavigateToLogin!();
+      } else {
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+      }
+    }
+  }
+
   Future<void> _handleSave() async {
+    if (_isAuthRequired) {
+      await _showLoginRequiredDialog();
+      return;
+    }
+
     if (_formKey.currentState?.validate() ?? false) {
       final success = await widget.viewModel.saveToLibrary(
         notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
@@ -53,6 +102,11 @@ class _GameDetailsViewState extends State<GameDetailsView> {
   }
 
   Future<void> _handleRemove() async {
+    if (_isAuthRequired) {
+      await _showLoginRequiredDialog();
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -106,7 +160,9 @@ class _GameDetailsViewState extends State<GameDetailsView> {
               ),
       ),
       body: ListenableBuilder(
-        listenable: widget.viewModel,
+        listenable: widget.authViewModel != null
+            ? Listenable.merge([widget.viewModel, widget.authViewModel!])
+            : widget.viewModel,
         builder: (context, _) {
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
