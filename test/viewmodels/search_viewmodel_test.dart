@@ -132,7 +132,7 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
+          searchMode: IgdbSearchMode.similarity,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -143,7 +143,7 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
+          searchMode: IgdbSearchMode.similarity,
         ),
       );
 
@@ -154,7 +154,7 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
+          searchMode: IgdbSearchMode.similarity,
         ),
       );
 
@@ -164,7 +164,7 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
+          searchMode: IgdbSearchMode.similarity,
         ),
       ).called(1);
     });

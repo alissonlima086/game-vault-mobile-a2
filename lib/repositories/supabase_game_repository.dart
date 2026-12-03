@@ -201,6 +201,16 @@ class SupabaseGameRepository implements IGameRepository {
 
     if (client != null && currentUser != null) {
       try {
+        final previousEntry = _lastKnownCloudEntries
+            .where((entry) => entry.game.id == game.id)
+            .firstOrNull;
+        final hadFavorite = _lastKnownCloudEntries.any(
+          (entry) => entry.isFavorite,
+        );
+        final shouldRefreshRecommendations = previousEntry == null
+            ? isFavorite || hadFavorite
+            : previousEntry.isFavorite != isFavorite;
+
         // 1. Salva/atualiza o catálogo de jogos compartilhado na tabela 'games'
         await client
             .from('games')
@@ -224,6 +234,10 @@ class SupabaseGameRepository implements IGameRepository {
         debugPrint(
           '[SupabaseGameRepository] Jogo ${game.name} sincronizado na nuvem com sucesso.',
         );
+
+        if (shouldRefreshRecommendations) {
+          await _refreshPersonalizedRecommendations(client);
+        }
 
         final updatedList = await getLibraryGames();
         _changeController.add(updatedList);
@@ -297,6 +311,8 @@ class SupabaseGameRepository implements IGameRepository {
             .eq('game_id', gameId)
             .eq('user_id', currentUser.id);
 
+        await _refreshPersonalizedRecommendations(client);
+
         final updatedList = await getLibraryGames();
         _changeController.add(updatedList);
         return;
@@ -315,6 +331,27 @@ class SupabaseGameRepository implements IGameRepository {
   Future<bool> isGameInLibrary(int gameId) async {
     final entry = await getGameById(gameId);
     return entry != null;
+  }
+
+  Future<void> _refreshPersonalizedRecommendations(
+    SupabaseClient client,
+  ) async {
+    try {
+      final response = await client.functions.invoke(
+        'refresh-user-recommendations',
+        body: const {},
+      );
+      if (response.status < 200 || response.status >= 300) {
+        debugPrint(
+          '[SupabaseGameRepository] Atualização de recomendações retornou HTTP ${response.status}.',
+        );
+      }
+    } catch (error) {
+      // A biblioteca deve continuar sendo salva mesmo se a recomendação falhar.
+      debugPrint(
+        '[SupabaseGameRepository] Recomendações serão mantidas no último estado: $error',
+      );
+    }
   }
 
   void dispose() {

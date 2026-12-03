@@ -5,10 +5,17 @@ import 'package:mobile_a2/models/game.dart';
 import 'package:mobile_a2/repositories/game_repository.dart';
 import 'package:mobile_a2/services/igdb_service.dart';
 import 'package:mobile_a2/services/auth_service.dart';
+import 'package:mobile_a2/services/personalized_recommendations_service.dart';
+import 'package:mobile_a2/viewmodels/auth_viewmodel.dart';
+import 'package:mobile_a2/viewmodels/library_viewmodel.dart';
+import 'package:mobile_a2/views/home/home_view.dart';
 import 'package:mobile_a2/views/widgets/star_rating.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockIgdbService extends Mock implements IIgdbService {}
+
+class MockPersonalizedRecommendationsService extends Mock
+    implements IPersonalizedRecommendationsService {}
 
 class GuestAuthService implements IAuthService {
   @override
@@ -19,6 +26,29 @@ class GuestAuthService implements IAuthService {
 
   @override
   bool get isAuthenticated => false;
+
+  @override
+  Future<bool> signInWithGoogle() async => true;
+
+  @override
+  Future<void> signOut() async {}
+}
+
+class LoggedInAuthService implements IAuthService {
+  static const user = AppUser(
+    id: 'user-1',
+    email: 'jogador@example.com',
+    name: 'Jogador',
+  );
+
+  @override
+  Stream<AppUser?> get authStateChanges => Stream.value(user);
+
+  @override
+  AppUser? get currentUser => user;
+
+  @override
+  bool get isAuthenticated => true;
 
   @override
   Future<bool> signInWithGoogle() async => true;
@@ -65,7 +95,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Descubra seu próximo jogo'), findsOneWidget);
-    expect(find.text('Descubra novos jogos'), findsOneWidget);
+    expect(find.text('Jogos populares'), findsOneWidget);
     expect(find.text('Warframe'), findsOneWidget);
     expect(find.text('Visão Geral da Biblioteca'), findsNothing);
 
@@ -93,6 +123,51 @@ void main() {
     expect(find.byIcon(Icons.star_half_rounded), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
     expect(find.text('85.0'), findsNothing);
+  });
+
+  testWidgets('Home troca jogos populares por recomendações com favoritos', (
+    tester,
+  ) async {
+    final authViewModel = AuthViewModel(authService: LoggedInAuthService());
+    final libraryViewModel = LibraryViewModel(repo: gameRepository);
+    final recommendationsService = MockPersonalizedRecommendationsService();
+    const recommendedGame = Game(id: 999, name: 'Recomendado para você');
+
+    when(() => mockService.getDiscoverGames(limit: any(named: 'limit')))
+        .thenAnswer((_) async => [sampleGame]);
+    when(
+      () =>
+          recommendationsService.getRecommendations(limit: any(named: 'limit')),
+    ).thenAnswer((_) async => [recommendedGame]);
+
+    await gameRepository.saveGame(
+      sampleGame,
+      GameStatus.playing,
+      isFavorite: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeView(
+          libraryViewModel: libraryViewModel,
+          igdbService: mockService,
+          authViewModel: authViewModel,
+          recommendationsService: recommendationsService,
+          onNavigateToSearch: () {},
+          onNavigateToLibrary: () {},
+          onNavigateToLogin: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recomendados para você'), findsOneWidget);
+    expect(find.text('Jogos populares'), findsNothing);
+    expect(find.text('Recomendado para você'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    libraryViewModel.dispose();
+    authViewModel.dispose();
   });
 
   testWidgets(

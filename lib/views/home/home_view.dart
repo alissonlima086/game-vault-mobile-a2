@@ -1,16 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/game.dart';
 import '../../services/igdb_service.dart';
+import '../../services/personalized_recommendations_service.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/discovery_viewmodel.dart';
 import '../../viewmodels/library_viewmodel.dart';
+import '../../viewmodels/personalized_recommendations_viewmodel.dart';
 import '../widgets/star_rating.dart';
 
 class HomeView extends StatefulWidget {
   final LibraryViewModel libraryViewModel;
   final IIgdbService igdbService;
   final AuthViewModel? authViewModel;
+  final IPersonalizedRecommendationsService? recommendationsService;
   final VoidCallback onNavigateToSearch;
   final VoidCallback onNavigateToLibrary;
   final VoidCallback onNavigateToLogin;
@@ -21,6 +26,7 @@ class HomeView extends StatefulWidget {
     required this.libraryViewModel,
     required this.igdbService,
     this.authViewModel,
+    this.recommendationsService,
     required this.onNavigateToSearch,
     required this.onNavigateToLibrary,
     required this.onNavigateToLogin,
@@ -33,6 +39,7 @@ class HomeView extends StatefulWidget {
 
 class _HomeViewState extends State<HomeView> {
   late final DiscoveryViewModel _discoveryViewModel;
+  late final PersonalizedRecommendationsViewModel _recommendationsViewModel;
 
   LibraryViewModel get libraryViewModel => widget.libraryViewModel;
   AuthViewModel? get authViewModel => widget.authViewModel;
@@ -44,11 +51,38 @@ class _HomeViewState extends State<HomeView> {
   void initState() {
     super.initState();
     _discoveryViewModel = DiscoveryViewModel(service: widget.igdbService);
+    _recommendationsViewModel = PersonalizedRecommendationsViewModel(
+      service:
+          widget.recommendationsService ?? PersonalizedRecommendationsService(),
+    );
+    widget.libraryViewModel.addListener(_syncRecommendationContext);
+    widget.authViewModel?.addListener(_syncRecommendationContext);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncRecommendationContext();
+    });
+  }
+
+  void _syncRecommendationContext() {
+    final entries = widget.libraryViewModel.allEntries.toList()
+      ..sort((a, b) => a.game.id.compareTo(b.game.id));
+    final signature = entries
+        .map((entry) => '${entry.game.id}:${entry.isFavorite}')
+        .join(',');
+    unawaited(
+      _recommendationsViewModel.sync(
+        userId: widget.authViewModel?.currentUser?.id,
+        favoriteCount: widget.libraryViewModel.favoriteCount,
+        librarySignature: signature,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    widget.libraryViewModel.removeListener(_syncRecommendationContext);
+    widget.authViewModel?.removeListener(_syncRecommendationContext);
     _discoveryViewModel.dispose();
+    _recommendationsViewModel.dispose();
     super.dispose();
   }
 
@@ -71,6 +105,7 @@ class _HomeViewState extends State<HomeView> {
         listenable: Listenable.merge([
           libraryViewModel,
           _discoveryViewModel,
+          _recommendationsViewModel,
           ?authViewModel,
         ]),
         builder: (context, _) {
@@ -106,7 +141,13 @@ class _HomeViewState extends State<HomeView> {
                       _buildRecentGamesSection(context, colorScheme),
                       const SizedBox(height: 32),
                     ],
-                    _buildDiscoverySection(context, colorScheme),
+                    _buildSuggestionsSection(
+                      context,
+                      colorScheme,
+                      personalized:
+                          authViewModel?.isAuthenticated == true &&
+                          libraryViewModel.favoriteCount > 0,
+                    ),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -267,9 +308,24 @@ class _HomeViewState extends State<HomeView> {
     return const SizedBox.shrink();
   }
 
-  Widget _buildDiscoverySection(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildSuggestionsSection(
+    BuildContext context,
+    ColorScheme colorScheme, {
+    required bool personalized,
+  }) {
     final theme = Theme.of(context);
-    final vm = _discoveryViewModel;
+    final games = personalized
+        ? _recommendationsViewModel.games
+        : _discoveryViewModel.games;
+    final isLoading = personalized
+        ? _recommendationsViewModel.isLoading
+        : _discoveryViewModel.isLoading;
+    final errorMessage = personalized
+        ? _recommendationsViewModel.errorMessage
+        : _discoveryViewModel.errorMessage;
+    final refresh = personalized
+        ? _recommendationsViewModel.refresh
+        : _discoveryViewModel.refresh;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,7 +336,7 @@ class _HomeViewState extends State<HomeView> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Descubra novos jogos',
+                personalized ? 'Recomendados para você' : 'Jogos populares',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -288,31 +344,60 @@ class _HomeViewState extends State<HomeView> {
             ),
             IconButton(
               tooltip: 'Atualizar sugestões',
-              onPressed: vm.isLoading ? null : vm.refresh,
+              onPressed: isLoading ? null : refresh,
               icon: const Icon(Icons.refresh),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        if (vm.isLoading && vm.games.isEmpty)
+        if (isLoading && games.isEmpty)
           const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
               child: CircularProgressIndicator(),
             ),
           )
-        else if (vm.errorMessage != null && vm.games.isEmpty)
+        else if (errorMessage != null && games.isEmpty)
           Center(
             child: Column(
               children: [
-                Text(vm.errorMessage!),
+                Text(errorMessage),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: vm.refresh,
+                  onPressed: refresh,
                   icon: const Icon(Icons.refresh),
                   label: const Text('Tentar novamente'),
                 ),
               ],
+            ),
+          )
+        else if (personalized && games.isEmpty)
+          Card(
+            elevation: 0,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.recommend_outlined,
+                      size: 42,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Ainda não encontramos recomendações para seus favoritos.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: refresh,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Atualizar recomendações'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           )
         else
@@ -326,7 +411,7 @@ class _HomeViewState extends State<HomeView> {
               return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: vm.games.length,
+                itemCount: games.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
                   mainAxisSpacing: 12,
@@ -334,7 +419,7 @@ class _HomeViewState extends State<HomeView> {
                   childAspectRatio: 0.66,
                 ),
                 itemBuilder: (context, index) =>
-                    _buildDiscoveryCard(context, vm.games[index], colorScheme),
+                    _buildDiscoveryCard(context, games[index], colorScheme),
               );
             },
           ),

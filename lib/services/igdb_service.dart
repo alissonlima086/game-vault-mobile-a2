@@ -23,10 +23,10 @@ enum IgdbReleasePeriod { all, released, upcoming }
 
 /// Estratégia usada pela IGDB para localizar o texto informado.
 enum IgdbSearchMode {
-  /// Busca por similaridade da própria IGDB, usada no botão/Enter.
+  /// Busca por similaridade da própria IGDB.
   similarity,
 
-  /// Busca nomes que começam com o texto, usada durante a digitação.
+  /// Busca nomes que começam literalmente com o texto.
   prefix,
 }
 

@@ -139,7 +139,7 @@ class SearchViewModel extends ChangeNotifier {
     }
 
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      _runSearch(trimmed, searchMode: IgdbSearchMode.prefix);
+      _runSearch(trimmed, searchMode: IgdbSearchMode.similarity);
     });
   }
 
