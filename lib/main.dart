@@ -54,7 +54,7 @@ Future<void> main() async {
   } else {
     debugPrint(
       '[Supabase] SUPABASE_URL ou SUPABASE_PUBLISHABLE_KEY não configuradas no .env. '
-      'Executando em modo de catálogo demonstrativo.',
+      'Os recursos conectados permanecerão indisponíveis.',
     );
   }
 

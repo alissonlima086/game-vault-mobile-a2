@@ -25,7 +25,11 @@ void main() {
         ),
       );
 
-      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      final vm = GameDetailsViewModel(
+        game: testGame,
+        repo: mockRepo,
+        isAuthenticatedCheck: () => true,
+      );
       // Aguarda microtask para loadStatus
       await Future.delayed(Duration.zero);
 
@@ -37,7 +41,11 @@ void main() {
     test('Deve permitir alterar status selecionado localmente', () async {
       when(() => mockRepo.getGameById(10)).thenAnswer((_) async => null);
 
-      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      final vm = GameDetailsViewModel(
+        game: testGame,
+        repo: mockRepo,
+        isAuthenticatedCheck: () => true,
+      );
       await Future.delayed(Duration.zero);
 
       expect(vm.isInLibrary, isFalse);
@@ -63,7 +71,11 @@ void main() {
         ),
       ).thenAnswer((_) async {});
 
-      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      final vm = GameDetailsViewModel(
+        game: testGame,
+        repo: mockRepo,
+        isAuthenticatedCheck: () => true,
+      );
       await Future.delayed(Duration.zero);
 
       vm.setSelectedStatus(GameStatus.owned);
@@ -105,7 +117,11 @@ void main() {
       );
       when(() => mockRepo.removeGame(10)).thenAnswer((_) async {});
 
-      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      final vm = GameDetailsViewModel(
+        game: testGame,
+        repo: mockRepo,
+        isAuthenticatedCheck: () => true,
+      );
       await Future.delayed(Duration.zero);
 
       expect(vm.isInLibrary, isTrue);
@@ -128,7 +144,11 @@ void main() {
         ),
       ).thenAnswer((_) async {});
 
-      final vm = GameDetailsViewModel(game: testGame, repo: mockRepo);
+      final vm = GameDetailsViewModel(
+        game: testGame,
+        repo: mockRepo,
+        isAuthenticatedCheck: () => true,
+      );
       await Future.delayed(Duration.zero);
 
       when(() => mockRepo.getGameById(10)).thenAnswer(

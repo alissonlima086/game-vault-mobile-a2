@@ -14,7 +14,7 @@ import '../widgets/star_rating.dart';
 class HomeView extends StatefulWidget {
   final LibraryViewModel libraryViewModel;
   final IIgdbService igdbService;
-  final AuthViewModel? authViewModel;
+  final AuthViewModel authViewModel;
   final IPersonalizedRecommendationsService? recommendationsService;
   final VoidCallback onNavigateToSearch;
   final VoidCallback onNavigateToLibrary;
@@ -25,7 +25,7 @@ class HomeView extends StatefulWidget {
     super.key,
     required this.libraryViewModel,
     required this.igdbService,
-    this.authViewModel,
+    required this.authViewModel,
     this.recommendationsService,
     required this.onNavigateToSearch,
     required this.onNavigateToLibrary,
@@ -42,7 +42,7 @@ class _HomeViewState extends State<HomeView> {
   late final PersonalizedRecommendationsViewModel _recommendationsViewModel;
 
   LibraryViewModel get libraryViewModel => widget.libraryViewModel;
-  AuthViewModel? get authViewModel => widget.authViewModel;
+  AuthViewModel get authViewModel => widget.authViewModel;
   VoidCallback get onNavigateToSearch => widget.onNavigateToSearch;
   VoidCallback get onNavigateToLibrary => widget.onNavigateToLibrary;
   Function(Game game)? get onGameSelected => widget.onGameSelected;
@@ -56,7 +56,7 @@ class _HomeViewState extends State<HomeView> {
           widget.recommendationsService ?? PersonalizedRecommendationsService(),
     );
     widget.libraryViewModel.addListener(_syncRecommendationContext);
-    widget.authViewModel?.addListener(_syncRecommendationContext);
+    widget.authViewModel.addListener(_syncRecommendationContext);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncRecommendationContext();
     });
@@ -70,7 +70,7 @@ class _HomeViewState extends State<HomeView> {
         .join(',');
     unawaited(
       _recommendationsViewModel.sync(
-        userId: widget.authViewModel?.currentUser?.id,
+        userId: widget.authViewModel.currentUser?.id,
         favoriteCount: widget.libraryViewModel.favoriteCount,
         librarySignature: signature,
       ),
@@ -80,7 +80,7 @@ class _HomeViewState extends State<HomeView> {
   @override
   void dispose() {
     widget.libraryViewModel.removeListener(_syncRecommendationContext);
-    widget.authViewModel?.removeListener(_syncRecommendationContext);
+    widget.authViewModel.removeListener(_syncRecommendationContext);
     _discoveryViewModel.dispose();
     _recommendationsViewModel.dispose();
     super.dispose();
@@ -106,12 +106,10 @@ class _HomeViewState extends State<HomeView> {
           libraryViewModel,
           _discoveryViewModel,
           _recommendationsViewModel,
-          ?authViewModel,
+          authViewModel,
         ]),
         builder: (context, _) {
-          // Sem um serviço de autenticação configurado, mantém o modo local.
-          final isAuthenticated =
-              authViewModel == null || authViewModel?.isAuthenticated == true;
+          final isAuthenticated = authViewModel.isAuthenticated;
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Center(
@@ -125,10 +123,8 @@ class _HomeViewState extends State<HomeView> {
                       const SizedBox(height: 28),
                     ],
                     if (isAuthenticated) ...[
-                      if (authViewModel != null) ...[
-                        _buildAuthCard(context, colorScheme),
-                        const SizedBox(height: 20),
-                      ],
+                      _buildAuthCard(context, colorScheme),
+                      const SizedBox(height: 20),
                       Text(
                         'Visão Geral da Biblioteca',
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -145,7 +141,7 @@ class _HomeViewState extends State<HomeView> {
                       context,
                       colorScheme,
                       personalized:
-                          authViewModel?.isAuthenticated == true &&
+                          authViewModel.isAuthenticated &&
                           libraryViewModel.favoriteCount > 0,
                     ),
                     const SizedBox(height: 32),
@@ -219,7 +215,7 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Widget _buildAuthCard(BuildContext context, ColorScheme colorScheme) {
-    final vm = authViewModel!;
+    final vm = authViewModel;
     final user = vm.currentUser;
 
     if (vm.isAuthenticated && user != null) {

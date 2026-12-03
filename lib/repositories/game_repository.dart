@@ -25,9 +25,6 @@ abstract class IGameRepository {
   /// Remove o jogo da biblioteca
   Future<void> removeGame(int gameId);
 
-  /// Verifica se o jogo está na biblioteca
-  Future<bool> isGameInLibrary(int gameId);
-
   /// Notificação mudança
   Stream<List<LibraryEntry>> get libraryChanges;
 }
@@ -101,11 +98,6 @@ class InMemoryGameRepository implements IGameRepository {
     if (_entries.remove(gameId) != null) {
       _controller.add(_entries.values.toList());
     }
-  }
-
-  @override
-  Future<bool> isGameInLibrary(int gameId) async {
-    return _entries.containsKey(gameId);
   }
 
   void dispose() {

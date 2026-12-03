@@ -8,16 +8,16 @@ import '../widgets/star_rating.dart';
 
 class GameDetailsView extends StatefulWidget {
   final GameDetailsViewModel viewModel;
-  final AuthViewModel? authViewModel;
+  final AuthViewModel authViewModel;
   final Function(Game game)? onSelectSimilarGame;
-  final VoidCallback? onNavigateToLogin;
+  final VoidCallback onNavigateToLogin;
 
   const GameDetailsView({
     super.key,
     required this.viewModel,
-    this.authViewModel,
+    required this.authViewModel,
     this.onSelectSimilarGame,
-    this.onNavigateToLogin,
+    required this.onNavigateToLogin,
   });
 
   @override
@@ -25,8 +25,7 @@ class GameDetailsView extends StatefulWidget {
 }
 
 class _GameDetailsViewState extends State<GameDetailsView> {
-  bool get _isAuthRequired =>
-      widget.authViewModel != null && !widget.authViewModel!.isAuthenticated;
+  bool get _isAuthRequired => !widget.authViewModel.isAuthenticated;
 
   Future<void> _showLoginRequiredDialog() async {
     final goToLogin = await showDialog<bool>(
@@ -56,11 +55,7 @@ class _GameDetailsViewState extends State<GameDetailsView> {
     );
 
     if (goToLogin == true && mounted) {
-      if (widget.onNavigateToLogin != null) {
-        widget.onNavigateToLogin!();
-      } else {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
+      widget.onNavigateToLogin();
     }
   }
 
@@ -116,9 +111,7 @@ class _GameDetailsViewState extends State<GameDetailsView> {
               ),
       ),
       body: ListenableBuilder(
-        listenable: widget.authViewModel != null
-            ? Listenable.merge([widget.viewModel, widget.authViewModel!])
-            : widget.viewModel,
+        listenable: Listenable.merge([widget.viewModel, widget.authViewModel]),
         builder: (context, _) {
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

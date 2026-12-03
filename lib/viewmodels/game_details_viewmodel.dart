@@ -8,7 +8,7 @@ class GameDetailsViewModel extends ChangeNotifier {
   final Game game;
   final IGameRepository repository;
   final IIgdbService? igdbService;
-  final bool Function()? isAuthenticatedCheck;
+  final bool Function() isAuthenticatedCheck;
 
   LibraryEntry? _entry;
   GameStatus _selectedStatus = GameStatus.wishlist;
@@ -23,8 +23,8 @@ class GameDetailsViewModel extends ChangeNotifier {
   GameDetailsViewModel({
     required this.game,
     required IGameRepository repo,
+    required this.isAuthenticatedCheck,
     this.igdbService,
-    this.isAuthenticatedCheck,
   }) : repository = repo {
     _loadStatus();
     _loadSimilarGames();
@@ -99,7 +99,7 @@ class GameDetailsViewModel extends ChangeNotifier {
     int? rating,
     bool? isFavorite,
   }) async {
-    if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
+    if (!isAuthenticatedCheck()) {
       _feedbackMessage =
           'Você precisa estar logado para adicionar jogos à sua biblioteca.';
       notifyListeners();
@@ -114,15 +114,28 @@ class GameDetailsViewModel extends ChangeNotifier {
 
     try {
       final ratingToSave = rating ?? _selectedRating;
+      final favoriteToSave = isFavorite ?? this.isFavorite;
       await repository.saveGame(
         game,
         _selectedStatus,
         notes: notes,
         userRating: ratingToSave,
-        isFavorite: isFavorite ?? this.isFavorite,
+        isFavorite: favoriteToSave,
       );
-      _entry = await repository.getGameById(game.id);
-      _selectedRating = _entry?.userRating ?? ratingToSave;
+      final now = DateTime.now().toUtc();
+      final previousEntry = _entry;
+      _entry = LibraryEntry(
+        id: previousEntry?.id,
+        userId: previousEntry?.userId,
+        game: game,
+        status: _selectedStatus,
+        addedAt: previousEntry?.addedAt ?? now,
+        updatedAt: now,
+        notes: notes,
+        userRating: ratingToSave,
+        isFavorite: favoriteToSave,
+      );
+      _selectedRating = ratingToSave;
       _feedbackMessage = wasInLibrary
           ? 'Log de ${game.name} atualizado com sucesso!'
           : 'Log de ${game.name} criado com sucesso!';
@@ -138,7 +151,7 @@ class GameDetailsViewModel extends ChangeNotifier {
 
   /// Remove o jogo da biblioteca.
   Future<bool> removeFromLibrary() async {
-    if (isAuthenticatedCheck != null && !isAuthenticatedCheck!()) {
+    if (!isAuthenticatedCheck()) {
       _feedbackMessage =
           'Você precisa estar logado para gerenciar sua biblioteca.';
       notifyListeners();

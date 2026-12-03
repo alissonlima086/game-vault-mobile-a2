@@ -71,7 +71,6 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
-    when(() => mockService.isFallbackMode).thenReturn(false);
     gameRepository = InMemoryGameRepository();
   });
 
@@ -115,7 +114,11 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MobileA2App(igdbService: mockService, gameRepository: gameRepository),
+      MobileA2App(
+        igdbService: mockService,
+        gameRepository: gameRepository,
+        authService: LoggedInAuthService(),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -178,7 +181,11 @@ void main() {
       ).thenAnswer((_) async => [sampleGame]);
 
       await tester.pumpWidget(
-        MobileA2App(igdbService: mockService, gameRepository: gameRepository),
+        MobileA2App(
+          igdbService: mockService,
+          gameRepository: gameRepository,
+          authService: LoggedInAuthService(),
+        ),
       );
 
       // 1. Verifica renderização da Home View
@@ -189,6 +196,7 @@ void main() {
       // 2. Navega para a tela de Pesquisa pelo botão de ação
       final searchButton = find.text('Pesquisar Jogos na IGDB');
       expect(searchButton, findsOneWidget);
+      await tester.ensureVisible(searchButton);
       await tester.tap(searchButton);
       await tester.pumpAndSettle();
 

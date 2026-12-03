@@ -18,7 +18,6 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
-    when(() => mockService.isFallbackMode).thenReturn(false);
     viewModel = SearchViewModel(service: mockService);
   });
 
@@ -132,7 +131,6 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -143,7 +141,6 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
         ),
       );
 
@@ -154,7 +151,6 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
         ),
       );
 
@@ -164,7 +160,31 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.similarity,
+        ),
+      ).called(1);
+    });
+
+    test('Digitação e Enter reutilizam a mesma busca híbrida', () async {
+      when(
+        () => mockService.searchGames(
+          'darktide',
+          limit: any(named: 'limit'),
+          filters: any(named: 'filters'),
+        ),
+      ).thenAnswer(
+        (_) async => const [Game(id: 1, name: 'Warhammer 40,000: Darktide')],
+      );
+
+      viewModel.searchIncrementally('darktide');
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      await viewModel.search('darktide');
+
+      expect(viewModel.results.single.name, 'Warhammer 40,000: Darktide');
+      verify(
+        () => mockService.searchGames(
+          'darktide',
+          limit: any(named: 'limit'),
+          filters: any(named: 'filters'),
         ),
       ).called(1);
     });
@@ -202,7 +222,6 @@ void main() {
       const filters = IgdbSearchFilters(
         contentType: IgdbContentType.main,
         releasePeriod: IgdbReleasePeriod.released,
-        withCover: true,
       );
       when(
         () => mockService.searchGames(

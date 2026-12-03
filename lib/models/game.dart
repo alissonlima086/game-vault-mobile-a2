@@ -218,32 +218,6 @@ class Game {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
   }
-
-  Game copyWith({
-    int? id,
-    String? name,
-    String? summary,
-    String? storyline,
-    String? coverUrl,
-    List<String>? genres,
-    DateTime? firstReleaseDate,
-    double? rating,
-    List<String>? platforms,
-    List<int>? similarGames,
-  }) {
-    return Game(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      summary: summary ?? this.summary,
-      storyline: storyline ?? this.storyline,
-      coverUrl: coverUrl ?? this.coverUrl,
-      genres: genres ?? this.genres,
-      firstReleaseDate: firstReleaseDate ?? this.firstReleaseDate,
-      rating: rating ?? this.rating,
-      platforms: platforms ?? this.platforms,
-      similarGames: similarGames ?? this.similarGames,
-    );
-  }
 }
 
 /// Entrada de um jogo na biblioteca pessoal do usuário
@@ -329,20 +303,5 @@ class LibraryEntry {
       userRating: json['user_rating'] as int?,
       isFavorite: json['is_favorite'] as bool? ?? false,
     );
-  }
-
-  /// Converte para formato persistido na tabela associativa library_entries (100% normalizada)
-  Map<String, dynamic> toSupabaseJson({String? currentUserId}) {
-    final map = <String, dynamic>{
-      if (id != null) 'id': id,
-      'user_id': userId ?? currentUserId,
-      'game_id': game.id,
-      'status': status.name,
-      'notes': notes,
-      'user_rating': userRating,
-      'is_favorite': isFavorite,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    };
-    return map;
   }
 }

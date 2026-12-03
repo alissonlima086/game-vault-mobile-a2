@@ -30,9 +30,6 @@ void main() {
         userRating: 9,
       );
 
-      final inLibrary = await repository.isGameInLibrary(1);
-      expect(inLibrary, isTrue);
-
       final entry = await repository.getGameById(1);
       expect(entry, isNotNull);
       expect(entry!.game.name, 'Warframe');
@@ -94,8 +91,7 @@ void main() {
       expect(list.length, 1);
       expect(list.first.game.id, 2);
 
-      final inLibrary = await repository.isGameInLibrary(1);
-      expect(inLibrary, isFalse);
+      expect(await repository.getGameById(1), isNull);
     });
 
     test('Deve emitir mudanças no Stream de libraryChanges', () async {

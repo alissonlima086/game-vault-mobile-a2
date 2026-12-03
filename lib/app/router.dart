@@ -25,7 +25,7 @@ class AppRouter {
     required IGameRepository gameRepository,
     required SearchViewModel searchViewModel,
     required LibraryViewModel libraryViewModel,
-    AuthViewModel? authViewModel,
+    required AuthViewModel authViewModel,
   }) {
     final rawName = settings.name ?? AppRoutes.home;
     final uri = Uri.tryParse(rawName) ?? Uri(path: rawName);
@@ -192,7 +192,7 @@ class _GameDetailsRouteLoader extends StatefulWidget {
   final IGameRepository gameRepository;
   final SearchViewModel searchViewModel;
   final LibraryViewModel libraryViewModel;
-  final AuthViewModel? authViewModel;
+  final AuthViewModel authViewModel;
 
   const _GameDetailsRouteLoader({
     required this.gameId,
@@ -311,10 +311,9 @@ class _GameDetailsRouteLoaderState extends State<_GameDetailsRouteLoader> {
 class MainNavigationShell extends StatefulWidget {
   final IIgdbService igdbService;
   final IGameRepository gameRepository;
-  final IAuthService? authService;
-  final AuthViewModel? authViewModel;
-  final SearchViewModel? searchViewModel;
-  final LibraryViewModel? libraryViewModel;
+  final AuthViewModel authViewModel;
+  final SearchViewModel searchViewModel;
+  final LibraryViewModel libraryViewModel;
   final int initialIndex;
   final Game? selectedGame;
 
@@ -322,10 +321,9 @@ class MainNavigationShell extends StatefulWidget {
     super.key,
     required this.igdbService,
     required this.gameRepository,
-    this.authService,
-    this.authViewModel,
-    this.searchViewModel,
-    this.libraryViewModel,
+    required this.authViewModel,
+    required this.searchViewModel,
+    required this.libraryViewModel,
     this.initialIndex = 0,
     this.selectedGame,
   });
@@ -339,62 +337,25 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   late final SearchViewModel _searchViewModel;
   late final LibraryViewModel _libraryViewModel;
   GameDetailsViewModel? _detailsViewModel;
-  AuthViewModel? _authViewModel;
-  bool _ownsSearchViewModel = false;
-  bool _ownsLibraryViewModel = false;
-  bool _ownsAuthViewModel = false;
-  bool _attachedAuthListener = false;
+  late final AuthViewModel _authViewModel;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
 
-    if (widget.searchViewModel != null) {
-      _searchViewModel = widget.searchViewModel!;
-    } else {
-      _searchViewModel = SearchViewModel(service: widget.igdbService);
-      _ownsSearchViewModel = true;
-    }
-
-    if (widget.libraryViewModel != null) {
-      _libraryViewModel = widget.libraryViewModel!;
-    } else {
-      _libraryViewModel = LibraryViewModel(repo: widget.gameRepository);
-      _ownsLibraryViewModel = true;
-    }
-
-    if (widget.authViewModel != null) {
-      _authViewModel = widget.authViewModel;
-    } else if (widget.authService != null) {
-      _authViewModel = AuthViewModel(authService: widget.authService!);
-      _ownsAuthViewModel = true;
-    }
-
-    if (_authViewModel != null &&
-        (_ownsAuthViewModel || _ownsLibraryViewModel)) {
-      _libraryViewModel.updateCurrentUser(_authViewModel!.currentUser?.id);
-      _authViewModel!.addListener(_onAuthChanged);
-      _attachedAuthListener = true;
-    }
+    _searchViewModel = widget.searchViewModel;
+    _libraryViewModel = widget.libraryViewModel;
+    _authViewModel = widget.authViewModel;
 
     if (widget.selectedGame != null) {
       _detailsViewModel = GameDetailsViewModel(
         game: widget.selectedGame!,
         repo: widget.gameRepository,
         igdbService: widget.igdbService,
-        isAuthenticatedCheck: _authViewModel != null
-            ? () => _authViewModel!.isAuthenticated
-            : null,
+        isAuthenticatedCheck: () => _authViewModel.isAuthenticated,
       );
     }
-  }
-
-  void _onAuthChanged() {
-    _libraryViewModel.updateCurrentUser(
-      _authViewModel?.currentUser?.id,
-      reload: true,
-    );
   }
 
   @override
@@ -413,9 +374,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           game: widget.selectedGame!,
           repo: widget.gameRepository,
           igdbService: widget.igdbService,
-          isAuthenticatedCheck: _authViewModel != null
-              ? () => _authViewModel!.isAuthenticated
-              : null,
+          isAuthenticatedCheck: () => _authViewModel.isAuthenticated,
         );
       } else {
         _detailsViewModel?.dispose();
@@ -427,18 +386,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   @override
   void dispose() {
     _detailsViewModel?.dispose();
-    if (_attachedAuthListener) {
-      _authViewModel?.removeListener(_onAuthChanged);
-    }
-    if (_ownsAuthViewModel) {
-      _authViewModel?.dispose();
-    }
-    if (_ownsSearchViewModel) {
-      _searchViewModel.dispose();
-    }
-    if (_ownsLibraryViewModel) {
-      _libraryViewModel.dispose();
-    }
     super.dispose();
   }
 
@@ -467,10 +414,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   void _onDestinationSelected(int index) {
     if (widget.selectedGame != null) {
-      if (index == _currentIndex && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
-        return;
-      }
       switch (index) {
         case 0:
           Navigator.of(context)

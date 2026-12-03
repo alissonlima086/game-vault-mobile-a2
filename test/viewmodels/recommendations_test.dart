@@ -6,14 +6,10 @@ import 'package:mobile_a2/viewmodels/game_details_viewmodel.dart';
 
 class MockRecommendationService implements IIgdbService {
   @override
-  bool get isFallbackMode => false;
-
-  @override
   Future<List<Game>> searchGames(
     String query, {
     int limit = 20,
     IgdbSearchFilters filters = const IgdbSearchFilters(),
-    IgdbSearchMode searchMode = IgdbSearchMode.similarity,
   }) async => [];
 
   @override
@@ -56,6 +52,7 @@ void main() {
         final viewModel = GameDetailsViewModel(
           game: gameWithSimilar,
           repo: repository,
+          isAuthenticatedCheck: () => true,
           igdbService: igdbService,
         );
 
@@ -85,6 +82,7 @@ void main() {
         final viewModel = GameDetailsViewModel(
           game: gameWithoutSimilar,
           repo: repository,
+          isAuthenticatedCheck: () => true,
           igdbService: igdbService,
         );
 
