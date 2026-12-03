@@ -10,7 +10,6 @@ class MockRecommendationService implements IIgdbService {
     String query, {
     int limit = 20,
     IgdbSearchFilters filters = const IgdbSearchFilters(),
-    IgdbSearchMode searchMode = IgdbSearchMode.similarity,
   }) async => [];
 
   @override

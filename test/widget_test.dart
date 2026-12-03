@@ -177,11 +177,7 @@ void main() {
     'MobileA2App - Renderiza Home, navega para Pesquisa, Detalhes e Biblioteca',
     (WidgetTester tester) async {
       when(
-        () => mockService.searchGames(
-          'Warframe',
-          limit: any(named: 'limit'),
-          searchMode: IgdbSearchMode.prefix,
-        ),
+        () => mockService.searchGames('Warframe', limit: any(named: 'limit')),
       ).thenAnswer((_) async => [sampleGame]);
 
       await tester.pumpWidget(

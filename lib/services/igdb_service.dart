@@ -20,15 +20,6 @@ enum IgdbContentType { all, main, additional }
 
 enum IgdbReleasePeriod { all, released, upcoming }
 
-/// Estratégia usada pela IGDB para localizar o texto informado.
-enum IgdbSearchMode {
-  /// Busca por similaridade da própria IGDB.
-  similarity,
-
-  /// Combina prefixo literal com a similaridade da IGDB.
-  prefix,
-}
-
 class IgdbSearchFilters {
   final IgdbContentType contentType;
   final IgdbReleasePeriod releasePeriod;
@@ -64,7 +55,6 @@ abstract class IIgdbService {
     String query, {
     int limit = 20,
     IgdbSearchFilters filters = const IgdbSearchFilters(),
-    IgdbSearchMode searchMode = IgdbSearchMode.similarity,
   });
 
   Future<List<Game>> getGamesByIds(List<int> ids);
@@ -101,7 +91,6 @@ class IgdbService implements IIgdbService {
     String query, {
     int limit = 20,
     IgdbSearchFilters filters = const IgdbSearchFilters(),
-    IgdbSearchMode searchMode = IgdbSearchMode.similarity,
   }) async {
     final trimmedQuery = query.trim();
     if (trimmedQuery.length < 2) {
@@ -119,7 +108,6 @@ class IgdbService implements IIgdbService {
               'query': trimmedQuery,
               'limit': limit,
               'filters': filters.toJson(),
-              'search_mode': searchMode.name,
             },
           )
           .timeout(

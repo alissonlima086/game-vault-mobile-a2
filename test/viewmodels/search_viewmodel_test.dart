@@ -60,13 +60,8 @@ void main() {
           Game(id: 2, name: 'Celeste'),
         ];
 
-        when(
-          () => mockService.searchGames(
-            'indie',
-            limit: any(named: 'limit'),
-            searchMode: IgdbSearchMode.prefix,
-          ),
-        ).thenAnswer((_) async => mockGames);
+        when(() => mockService.searchGames('indie', limit: any(named: 'limit')))
+            .thenAnswer((_) async => mockGames);
 
         final states = <SearchState>[];
         viewModel.addListener(() => states.add(viewModel.state));
@@ -85,11 +80,8 @@ void main() {
       'Deve transitar para empty quando nenhum jogo for encontrado',
       () async {
         when(
-          () => mockService.searchGames(
-            'xyz123abc',
-            limit: any(named: 'limit'),
-            searchMode: IgdbSearchMode.prefix,
-          ),
+          () =>
+              mockService.searchGames('xyz123abc', limit: any(named: 'limit')),
         ).thenAnswer((_) async => []);
 
         await viewModel.search('xyz123abc');
@@ -107,7 +99,6 @@ void main() {
           () => mockService.searchGames(
             'error_query',
             limit: any(named: 'limit'),
-            searchMode: IgdbSearchMode.prefix,
           ),
         ).thenThrow(
           const IgdbException('Servidor indisponível', statusCode: 502),
@@ -122,13 +113,8 @@ void main() {
     );
 
     test('Deve resetar estado para initial ao chamar clear()', () async {
-      when(
-        () => mockService.searchGames(
-          'Portal',
-          limit: any(named: 'limit'),
-          searchMode: IgdbSearchMode.prefix,
-        ),
-      ).thenAnswer((_) async => [const Game(id: 72, name: 'Portal 2')]);
+      when(() => mockService.searchGames('Portal', limit: any(named: 'limit')))
+          .thenAnswer((_) async => [const Game(id: 72, name: 'Portal 2')]);
 
       await viewModel.search('Portal');
       expect(viewModel.state, SearchState.success);
@@ -145,7 +131,6 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -156,7 +141,6 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       );
 
@@ -167,7 +151,6 @@ void main() {
           any(),
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       );
 
@@ -177,7 +160,6 @@ void main() {
           'War',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).called(1);
     });
@@ -188,7 +170,6 @@ void main() {
           'darktide',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer(
         (_) async => const [Game(id: 1, name: 'Warhammer 40,000: Darktide')],
@@ -204,7 +185,6 @@ void main() {
           'darktide',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).called(1);
     });
@@ -224,7 +204,6 @@ void main() {
           'Warframe',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) => secondRequest.future);
 
@@ -249,7 +228,6 @@ void main() {
           'Warframe',
           limit: any(named: 'limit'),
           filters: any(named: 'filters'),
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).thenAnswer((_) async => [const Game(id: 1, name: 'Warframe')]);
 
@@ -262,7 +240,6 @@ void main() {
           'Warframe',
           limit: any(named: 'limit'),
           filters: filters,
-          searchMode: IgdbSearchMode.prefix,
         ),
       ).called(1);
     });
