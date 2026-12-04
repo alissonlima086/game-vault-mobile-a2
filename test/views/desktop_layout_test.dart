@@ -82,7 +82,7 @@ void main() {
     expect(find.text('Continue jogando'), findsOneWidget);
     // Painel lateral da Home.
     expect(find.text('Visão Geral da Biblioteca'), findsOneWidget);
-    expect(find.text('Top da semana'), findsOneWidget);
+    expect(find.text('Em destaque'), findsOneWidget);
     // Com um só jogo recente, a linha é completada pelo cartão de ação.
     expect(find.byType(AddGameCard), findsOneWidget);
   });

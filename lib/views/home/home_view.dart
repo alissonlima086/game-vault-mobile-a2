@@ -1373,7 +1373,7 @@ class _TrendingPanel extends StatelessWidget {
     final items = games.take(_maxItems).toList();
 
     return _PanelCard(
-      title: 'Top da semana',
+      title: 'Em destaque',
       icon: Icons.leaderboard_outlined,
       child: items.isEmpty
           ? Column(
