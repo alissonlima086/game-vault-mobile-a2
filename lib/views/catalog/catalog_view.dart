@@ -8,7 +8,10 @@ import '../widgets/game_cards.dart';
 
 /// Largura mínima para exibir o painel de filtros ao lado da grade.
 const double _kSidePanelBreakpoint = 760;
-const double _kPanelWidth = 280;
+const double _kUltraWideBreakpoint = 1680;
+const double _kPanelWidth = 312;
+const double _kCollapsedPanelWidth = 64;
+const double _kResultsMaxWidth = 1240;
 
 /// Catálogo completo de jogos, com filtros e grade de capas.
 class CatalogView extends StatefulWidget {
@@ -26,6 +29,8 @@ class CatalogView extends StatefulWidget {
 }
 
 class _CatalogViewState extends State<CatalogView> {
+  bool _showFilters = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,43 +54,102 @@ class _CatalogViewState extends State<CatalogView> {
     );
   }
 
+  void _toggleFilters() => setState(() => _showFilters = !_showFilters);
+
+  Widget _buildDesktopFilters(BuildContext context) {
+    if (!_showFilters) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 16, top: 16),
+        child: ListenableBuilder(
+          listenable: widget.viewModel,
+          builder: (context, _) {
+            final count = widget.viewModel.activeFilterCount;
+            return Badge(
+              isLabelVisible: count > 0,
+              label: Text('$count'),
+              child: IconButton.outlined(
+                tooltip: 'Mostrar filtros',
+                onPressed: _toggleFilters,
+                icon: const Icon(Icons.tune),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 0, 24),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Filtros', style: theme.textTheme.titleSmall),
+                  ),
+                  IconButton(
+                    tooltip: 'Ocultar filtros',
+                    onPressed: _toggleFilters,
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: CatalogFiltersPanel(viewModel: widget.viewModel),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final sidePanel = constraints.maxWidth >= _kSidePanelBreakpoint;
-
-        final results = _CatalogResults(
-          viewModel: widget.viewModel,
-          onGameSelected: widget.onGameSelected,
-          onOpenFilters: sidePanel ? null : _openFiltersSheet,
-        );
-
-        if (!sidePanel) return results;
+        final useSidePanel = constraints.maxWidth >= _kSidePanelBreakpoint;
+        final isUltraWide = constraints.maxWidth >= _kUltraWideBreakpoint;
+        final resultsWidth = isUltraWide
+            ? (_showFilters ? 1480.0 : 1680.0)
+            : _kResultsMaxWidth;
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: _kPanelWidth + 32,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 0, 24),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: CatalogFiltersPanel(viewModel: widget.viewModel),
+            if (useSidePanel)
+              SizedBox(
+                width: _showFilters ? _kPanelWidth : _kCollapsedPanelWidth,
+                child: _buildDesktopFilters(context),
+              ),
+            Expanded(
+              child: Align(
+                alignment: isUltraWide
+                    ? Alignment.topLeft
+                    : Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: resultsWidth),
+                  child: _CatalogResults(
+                    viewModel: widget.viewModel,
+                    onGameSelected: widget.onGameSelected,
+                    onOpenFilters: useSidePanel ? null : _openFiltersSheet,
                   ),
                 ),
               ),
             ),
-            Expanded(child: results),
           ],
         );
       },
@@ -128,7 +192,8 @@ class _CatalogResults extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (onOpenFilters != null)
+                    if (onOpenFilters != null) ...[
+                      const SizedBox(width: 12),
                       Badge(
                         isLabelVisible: viewModel.activeFilterCount > 0,
                         label: Text('${viewModel.activeFilterCount}'),
@@ -138,6 +203,7 @@ class _CatalogResults extends StatelessWidget {
                           label: const Text('Filtros'),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
