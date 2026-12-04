@@ -5,6 +5,8 @@ import '../repositories/repositories.dart';
 import '../services/services.dart';
 import '../viewmodels/viewmodels.dart';
 import '../views/views.dart';
+import '../views/widgets/app_sidebar.dart';
+import '../views/widgets/profile_menu_button.dart';
 
 /// Adicionando rotas especificas para as páginas
 class AppRoutes {
@@ -405,6 +407,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     );
   }
 
+  /// Abre a Biblioteca já filtrada a partir dos atalhos da barra lateral.
+  void _openLibraryFiltered({GameStatus? status, bool favoritesOnly = false}) {
+    _libraryViewModel.clearFilters();
+    if (status != null) _libraryViewModel.setFilter(status);
+    if (favoritesOnly) _libraryViewModel.setFavoritesOnly(true);
+    if (_currentIndex == 2 && widget.selectedGame == null) return;
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(AppRoutes.library, (route) => false);
+  }
+
   void _navigateToDetails(Game game) {
     Navigator.of(context).pushNamed(
       '${AppRoutes.details}?id=${game.id}',
@@ -443,6 +455,40 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         Navigator.of(context).pushReplacementNamed(AppRoutes.library);
         break;
     }
+  }
+
+  /// AppBar padrão das abas principais, com o perfil no canto direito.
+  /// [showProfile] é falso quando a barra lateral completa está visível,
+  /// porque o perfil já aparece no rodapé dela.
+  AppBar _buildAppBar(BuildContext context, {required bool showProfile}) {
+    final Widget title;
+    switch (_currentIndex) {
+      case 1:
+        title = const Text('Pesquisar');
+      case 2:
+        title = const Text('Minha Biblioteca');
+      default:
+        title = Row(
+          children: [
+            Icon(
+              Icons.videogame_asset,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(width: 10),
+            const Text('ZVault', style: TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        );
+    }
+    return AppBar(
+      title: title,
+      actions: [
+        if (showProfile)
+          ProfileMenuButton(
+            authViewModel: _authViewModel,
+            onNavigateToLogin: _navigateToLogin,
+          ),
+      ],
+    );
   }
 
   @override
@@ -484,29 +530,98 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       content = screens[_currentIndex];
     }
 
-    return Scaffold(
-      body: content,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: _onDestinationSelected,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Início',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_outlined),
-            selectedIcon: Icon(Icons.search),
-            label: 'Pesquisa',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.collections_bookmark_outlined),
-            selectedIcon: Icon(Icons.collections_bookmark),
-            label: 'Biblioteca',
-          ),
-        ],
+    final isDetails = widget.selectedGame != null && _detailsViewModel != null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Em telas largas (desktop/tablet), a navegação vai para a lateral.
+        final useRail = constraints.maxWidth >= _railBreakpoint;
+        final extendRail = constraints.maxWidth >= _extendedRailBreakpoint;
+
+        return Scaffold(
+          appBar: isDetails
+              ? null
+              : _buildAppBar(context, showProfile: !(useRail && extendRail)),
+          body: useRail
+              ? Row(
+                  children: [
+                    if (extendRail)
+                      AppSidebar(
+                        destinations: _destinations,
+                        selectedIndex: _currentIndex,
+                        onDestinationSelected: _onDestinationSelected,
+                        libraryViewModel: _libraryViewModel,
+                        authViewModel: _authViewModel,
+                        onNavigateToLogin: _navigateToLogin,
+                        onOpenLibraryFilter: _openLibraryFiltered,
+                        onGameSelected: _navigateToDetails,
+                      )
+                    else
+                      _buildNavigationRail(context),
+                    const VerticalDivider(width: 1, thickness: 1),
+                    Expanded(child: content),
+                  ],
+                )
+              : content,
+          bottomNavigationBar: useRail
+              ? null
+              : NavigationBar(
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: _onDestinationSelected,
+                  destinations: [
+                    for (final d in _destinations)
+                      NavigationDestination(
+                        icon: Icon(d.icon),
+                        selectedIcon: Icon(d.selectedIcon),
+                        label: d.label,
+                      ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+
+  static const double _railBreakpoint = 840;
+  static const double _extendedRailBreakpoint = 1280;
+
+  static const List<NavDestination> _destinations = [
+    (icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Início'),
+    (
+      icon: Icons.search_outlined,
+      selectedIcon: Icons.search,
+      label: 'Pesquisa',
+    ),
+    (
+      icon: Icons.collections_bookmark_outlined,
+      selectedIcon: Icons.collections_bookmark,
+      label: 'Biblioteca',
+    ),
+  ];
+
+  Widget _buildNavigationRail(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return NavigationRail(
+      selectedIndex: _currentIndex,
+      onDestinationSelected: _onDestinationSelected,
+      backgroundColor: colorScheme.surfaceContainer,
+      indicatorColor: colorScheme.primary.withAlpha(46),
+      labelType: NavigationRailLabelType.all,
+      selectedIconTheme: IconThemeData(color: colorScheme.primary),
+      unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
+      selectedLabelTextStyle: TextStyle(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
       ),
+      unselectedLabelTextStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+      destinations: [
+        for (final d in _destinations)
+          NavigationRailDestination(
+            icon: Icon(d.icon),
+            selectedIcon: Icon(d.selectedIcon),
+            label: Text(d.label),
+          ),
+      ],
     );
   }
 }

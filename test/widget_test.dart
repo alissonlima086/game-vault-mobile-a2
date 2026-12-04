@@ -196,7 +196,9 @@ void main() {
       // 2. Navega para a tela de Pesquisa pelo botão de ação
       final searchButton = find.text('Pesquisar Jogos na IGDB');
       expect(searchButton, findsOneWidget);
+      // O destaque do topo empurra o botão para baixo da dobra em 800x600.
       await tester.ensureVisible(searchButton);
+      await tester.pumpAndSettle();
       await tester.tap(searchButton);
       await tester.pumpAndSettle();
 

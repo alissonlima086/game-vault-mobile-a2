@@ -4,6 +4,7 @@ import '../repositories/repositories.dart';
 import '../services/services.dart';
 import '../viewmodels/viewmodels.dart';
 import 'router.dart';
+import 'theme.dart';
 
 class MobileA2App extends StatefulWidget {
   final IIgdbService igdbService;
@@ -66,40 +67,13 @@ class _MobileA2AppState extends State<MobileA2App> {
 
   @override
   Widget build(BuildContext context) {
-    const seedColor = Color(0xFF6366F1); // Indigo moderno
-
     return MaterialApp(
       title: 'ZVault',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.system,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.light,
-        ),
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.dark,
-        ),
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
+      themeMode: ThemeMode.dark,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      scrollBehavior: const AppScrollBehavior(),
       initialRoute: AppRoutes.home,
       onGenerateRoute: (settings) => AppRouter.onGenerateRoute(
         settings,
