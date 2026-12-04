@@ -17,6 +17,7 @@ abstract class IGameRepository {
     String? notes,
     int? userRating,
     bool isFavorite = false,
+    bool isPublic = false,
   });
 
   /// Atualiza apenas o status de um jogo já na biblioteca
@@ -67,6 +68,7 @@ class InMemoryGameRepository implements IGameRepository {
     String? notes,
     int? userRating,
     bool isFavorite = false,
+    bool isPublic = false,
   }) async {
     final now = DateTime.now();
     final existing = _entries[game.id];
@@ -79,6 +81,7 @@ class InMemoryGameRepository implements IGameRepository {
       notes: notes,
       userRating: userRating,
       isFavorite: isFavorite,
+      isPublic: isPublic,
     );
 
     _controller.add(_entries.values.toList());

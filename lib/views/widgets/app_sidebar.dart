@@ -41,77 +41,81 @@ class AppSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Container(
-      width: width,
-      color: colorScheme.surfaceContainer,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([libraryViewModel, ?authViewModel]),
-        builder: (context, _) {
-          // Sem serviço de autenticação, o app funciona em modo local.
-          final isAuthenticated =
-              authViewModel == null || authViewModel!.isAuthenticated;
+    // A sidebar é navegação: sem seleção de texto, para o cursor do mouse
+    // não virar "texto" sobre os itens (o SelectionArea das telas o impõe).
+    return SelectionContainer.disabled(
+      child: Container(
+        width: width,
+        color: colorScheme.surfaceContainer,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([libraryViewModel, ?authViewModel]),
+          builder: (context, _) {
+            // Sem serviço de autenticação, o app funciona em modo local.
+            final isAuthenticated =
+                authViewModel == null || authViewModel!.isAuthenticated;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
-                  children: [
-                    for (var i = 0; i < destinations.length; i++)
-                      _NavTile(
-                        icon: i == selectedIndex
-                            ? destinations[i].selectedIcon
-                            : destinations[i].icon,
-                        label: destinations[i].label,
-                        selected: i == selectedIndex,
-                        count: i == 2 && isAuthenticated
-                            ? libraryViewModel.totalCount
-                            : null,
-                        onTap: () => onDestinationSelected(i),
-                      ),
-                    const SizedBox(height: 20),
-                    if (isAuthenticated) ...[
-                      const _SectionLabel('Minha coleção'),
-                      for (final status in GameStatus.values)
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+                    children: [
+                      for (var i = 0; i < destinations.length; i++)
                         _NavTile(
-                          icon: status.icon,
-                          iconColor: status.color,
-                          label: status.label,
-                          count: libraryViewModel.countForStatus(status),
-                          dense: true,
-                          onTap: () => onOpenLibraryFilter(status: status),
+                          icon: i == selectedIndex
+                              ? destinations[i].selectedIcon
+                              : destinations[i].icon,
+                          label: destinations[i].label,
+                          selected: i == selectedIndex,
+                          count: i == 2 && isAuthenticated
+                              ? libraryViewModel.totalCount
+                              : null,
+                          onTap: () => onDestinationSelected(i),
                         ),
-                      _NavTile(
-                        icon: Icons.favorite_border,
-                        iconColor: Colors.redAccent,
-                        label: 'Favoritos',
-                        count: libraryViewModel.favoriteCount,
-                        dense: true,
-                        onTap: () => onOpenLibraryFilter(favoritesOnly: true),
-                      ),
-                      if (libraryViewModel.recentEntries.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        const _SectionLabel('Recentes'),
-                        for (final entry in libraryViewModel.recentEntries)
-                          _RecentTile(
-                            entry: entry,
-                            onTap: () => onGameSelected(entry.game),
+                      const SizedBox(height: 20),
+                      if (isAuthenticated) ...[
+                        const _SectionLabel('Minha coleção'),
+                        for (final status in GameStatus.values)
+                          _NavTile(
+                            icon: status.icon,
+                            iconColor: status.color,
+                            label: status.label,
+                            count: libraryViewModel.countForStatus(status),
+                            dense: true,
+                            onTap: () => onOpenLibraryFilter(status: status),
                           ),
-                      ],
-                    ] else
-                      _GuestPromo(onNavigateToLogin: onNavigateToLogin),
-                  ],
+                        _NavTile(
+                          icon: Icons.favorite_border,
+                          iconColor: Colors.redAccent,
+                          label: 'Favoritos',
+                          count: libraryViewModel.favoriteCount,
+                          dense: true,
+                          onTap: () => onOpenLibraryFilter(favoritesOnly: true),
+                        ),
+                        if (libraryViewModel.recentEntries.isNotEmpty) ...[
+                          const SizedBox(height: 20),
+                          const _SectionLabel('Recentes'),
+                          for (final entry in libraryViewModel.recentEntries)
+                            _RecentTile(
+                              entry: entry,
+                              onTap: () => onGameSelected(entry.game),
+                            ),
+                        ],
+                      ] else
+                        _GuestPromo(onNavigateToLogin: onNavigateToLogin),
+                    ],
+                  ),
                 ),
-              ),
-              Divider(height: 1, color: colorScheme.outlineVariant),
-              _UserFooter(
-                authViewModel: authViewModel,
-                onNavigateToLogin: onNavigateToLogin,
-              ),
-            ],
-          );
-        },
+                Divider(height: 1, color: colorScheme.outlineVariant),
+                _UserFooter(
+                  authViewModel: authViewModel,
+                  onNavigateToLogin: onNavigateToLogin,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

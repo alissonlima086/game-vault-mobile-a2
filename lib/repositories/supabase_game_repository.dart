@@ -202,6 +202,7 @@ class SupabaseGameRepository implements IGameRepository {
     String? notes,
     int? userRating,
     bool isFavorite = false,
+    bool isPublic = false,
   }) async {
     final client = _client;
     final currentUser = client?.auth.currentUser;
@@ -232,6 +233,7 @@ class SupabaseGameRepository implements IGameRepository {
           'notes': notes,
           'user_rating': userRating,
           'is_favorite': isFavorite,
+          'is_public': isPublic,
           'updated_at': updatedAt.toIso8601String(),
         };
 
@@ -263,6 +265,7 @@ class SupabaseGameRepository implements IGameRepository {
             notes: notes,
             userRating: userRating,
             isFavorite: isFavorite,
+            isPublic: isPublic,
           );
           final updatedEntries =
               _lastKnownCloudEntries

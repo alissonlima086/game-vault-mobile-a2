@@ -69,3 +69,11 @@ export async function fetchIgdb(
   const data = await response.json();
   return Array.isArray(data) ? data : [];
 }
+
+export function parsePositiveIds(value: unknown, max = 30): number[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v: unknown) => (typeof v === "number" ? v : Number(v)))
+    .filter((n: number) => Number.isSafeInteger(n) && n > 0)
+    .slice(0, max);
+}

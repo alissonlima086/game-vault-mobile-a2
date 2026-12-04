@@ -40,6 +40,7 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
+    when(() => mockService.getGameExtras(any())).thenAnswer((_) async => null);
     gameRepository = InMemoryGameRepository();
     searchViewModel = SearchViewModel(service: mockService);
     libraryViewModel = LibraryViewModel(repo: gameRepository);

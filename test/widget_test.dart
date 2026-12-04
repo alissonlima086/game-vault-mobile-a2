@@ -71,6 +71,7 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
+    when(() => mockService.getGameExtras(any())).thenAnswer((_) async => null);
     gameRepository = InMemoryGameRepository();
   });
 
@@ -236,23 +237,24 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verifica tela de Detalhes e presença da NavigationBar fixa
-      expect(find.text('Criar log'), findsOneWidget);
+      expect(find.text('Avaliar jogo'), findsOneWidget);
       expect(find.byType(NavigationBar), findsOneWidget);
 
       // Abre o modal de log e adiciona o jogo à biblioteca
-      await tester.ensureVisible(find.text('Criar log'));
-      await tester.tap(find.text('Criar log'));
+      await tester.ensureVisible(find.text('Avaliar jogo'));
+      await tester.tap(find.text('Avaliar jogo'));
       await tester.pumpAndSettle();
       expect(find.text('Status'), findsOneWidget);
       expect(find.text('Favorito'), findsOneWidget);
       expect(find.text('Minha avaliação (opcional)'), findsOneWidget);
-      expect(find.text('Salvar log'), findsOneWidget);
+      expect(find.text('Salvar'), findsOneWidget);
 
-      await tester.tap(find.text('Salvar log'));
+      await tester.ensureVisible(find.text('Salvar'));
+      await tester.tap(find.text('Salvar'));
       await tester.pumpAndSettle();
 
       // Verifica se o botão mudou para edição após salvar
-      expect(find.text('Editar log'), findsOneWidget);
+      expect(find.text('Editar avaliação'), findsOneWidget);
 
       // Volta para o shell
       await tester.pageBack();

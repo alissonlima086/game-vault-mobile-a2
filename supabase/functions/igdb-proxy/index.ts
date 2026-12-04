@@ -3,7 +3,13 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
-import { fetchIgdb, getTwitchAccessToken } from "./igdb_client.ts";
+import {
+  fetchIgdb,
+  getTwitchAccessToken,
+  parsePositiveIds,
+} from "./igdb_client.ts";
+import { handleCatalog, handleFilterOptions } from "./game_catalog.ts";
+import { handleDetails } from "./game_details.ts";
 import {
   buildGamesByIdsQuery,
   buildHybridSearchQueries,
@@ -20,11 +26,20 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
 };
 
+type ProxyMode =
+  | "search"
+  | "discover"
+  | "catalog"
+  | "filter_options"
+  | "details";
+
 interface ProxyRequest {
   query: string;
   ids: number[];
   limit: number;
-  mode: "search" | "discover";
+  mode: ProxyMode;
+  catalogInput?: Record<string, unknown>;
+  gameId?: number;
   filters: GameSearchFilters;
 }
 
@@ -72,6 +87,18 @@ function parseFilters(value: unknown): GameSearchFilters {
   return { contentType, releasePeriod };
 }
 
+function parsePostMode(value: unknown): ProxyMode {
+  switch (value) {
+    case "discover":
+    case "catalog":
+    case "filter_options":
+    case "details":
+      return value;
+    default:
+      return "search";
+  }
+}
+
 async function parseRequest(req: Request): Promise<ProxyRequest> {
   if (req.method === "POST") {
     const body = await req.json();
@@ -79,7 +106,9 @@ async function parseRequest(req: Request): Promise<ProxyRequest> {
       query: String(body.query ?? body.search ?? ""),
       ids: parseIds(body.ids),
       limit: clampLimit(body.limit),
-      mode: body.mode === "discover" ? "discover" : "search",
+      mode: parsePostMode(body.mode),
+      catalogInput: body,
+      gameId: parsePositiveIds([body.game_id], 1)[0],
       filters: parseFilters(body.filters),
     };
   }
@@ -199,6 +228,10 @@ serve(async (req: Request) => {
       }
     }
 
+    if (input.mode === "details" && input.gameId === undefined) {
+      return jsonResponse({ error: "game_id inválido." }, 400);
+    }
+
     const clientId = Deno.env.get("TWITCH_CLIENT_ID");
     const clientSecret = Deno.env.get("TWITCH_CLIENT_SECRET");
     if (!clientId || !clientSecret) {
@@ -210,6 +243,23 @@ serve(async (req: Request) => {
     }
 
     const accessToken = await getTwitchAccessToken(clientId, clientSecret);
+
+    if (input.mode === "catalog") {
+      return jsonResponse(
+        await handleCatalog(input.catalogInput ?? {}, clientId, accessToken),
+      );
+    }
+
+    if (input.mode === "filter_options") {
+      return jsonResponse(await handleFilterOptions(clientId, accessToken));
+    }
+
+    if (input.mode === "details" && input.gameId !== undefined) {
+      const details = await handleDetails(input.gameId, clientId, accessToken);
+      return details === null
+        ? jsonResponse({ error: "Jogo não encontrado." }, 404)
+        : jsonResponse(details);
+    }
 
     if (input.mode === "search" && input.ids.length === 0) {
       const games = await executeHybridSearch(

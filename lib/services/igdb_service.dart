@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/catalog.dart';
 import '../models/game.dart';
 
 /// Exception para erros de consulta.
@@ -60,6 +61,17 @@ abstract class IIgdbService {
   Future<List<Game>> getGamesByIds(List<int> ids);
 
   Future<List<Game>> getDiscoverGames({int limit = 12});
+
+  Future<List<Game>> getCatalog({
+    required CatalogFilters filters,
+    required int maxYear,
+    int offset = 0,
+    int limit = 24,
+  });
+
+  Future<CatalogFilterOptions> getCatalogFilterOptions();
+
+  Future<GameExtras?> getGameExtras(int gameId);
 }
 
 /// Acesso à IGDB exclusivamente pela Supabase Edge Function `igdb-proxy`.
@@ -227,6 +239,78 @@ class IgdbService implements IIgdbService {
     } catch (error) {
       throw IgdbException(
         'Erro ao descobrir jogos: $error',
+        originalError: error,
+      );
+    }
+  }
+
+  @override
+  Future<List<Game>> getCatalog({
+    required CatalogFilters filters,
+    required int maxYear,
+    int offset = 0,
+    int limit = 24,
+  }) async {
+    final data = await _invokeExtended({
+      'mode': 'catalog',
+      'offset': offset,
+      'limit': limit,
+      ...filters.toJson(maxYear: maxYear),
+    });
+    if (data is! List) {
+      throw const IgdbException('Resposta inválida ao carregar o catálogo.');
+    }
+    return _parseGames(data);
+  }
+
+  @override
+  Future<CatalogFilterOptions> getCatalogFilterOptions() async {
+    final data = await _invokeExtended({'mode': 'filter_options'});
+    if (data is! Map<String, dynamic>) {
+      throw const IgdbException('Resposta inválida ao carregar os filtros.');
+    }
+    return CatalogFilterOptions.fromJson(data);
+  }
+
+  @override
+  Future<GameExtras?> getGameExtras(int gameId) async {
+    try {
+      final data = await _invokeExtended({
+        'mode': 'details',
+        'game_id': gameId,
+      });
+      if (data is Map<String, dynamic> && data.isNotEmpty) {
+        return GameExtras.fromJson(data);
+      }
+      return null;
+    } on IgdbException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<Object?> _invokeExtended(Map<String, dynamic> body) async {
+    final client = _requireClient();
+    try {
+      final response = await client.functions
+          .invoke('igdb-proxy', body: body)
+          .timeout(const Duration(seconds: 15));
+      if (response.status == 200) return response.data;
+      throw IgdbException(
+        'Falha na resposta do servidor (HTTP ${response.status}).',
+        statusCode: response.status,
+      );
+    } on TimeoutException catch (error) {
+      throw IgdbException(
+        'Tempo limite esgotado ao consultar a IGDB. Verifique sua conexão.',
+        statusCode: 408,
+        originalError: error,
+      );
+    } on FunctionException catch (error) {
+      throw IgdbException(
+        'Erro na Edge Function: '
+        '${error.details ?? error.reasonPhrase ?? error.status}',
+        statusCode: error.status,
         originalError: error,
       );
     }

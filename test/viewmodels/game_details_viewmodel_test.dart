@@ -68,6 +68,7 @@ void main() {
           notes: any(named: 'notes'),
           userRating: any(named: 'userRating'),
           isFavorite: any(named: 'isFavorite'),
+          isPublic: any(named: 'isPublic'),
         ),
       ).thenAnswer((_) async {});
 
@@ -103,9 +104,32 @@ void main() {
           notes: 'Excelente jogo',
           userRating: 9,
           isFavorite: false,
+          isPublic: false,
         ),
       ).called(1);
     });
+
+    test(
+      'preserva a visibilidade ao editar e permite tornar privado',
+      () async {
+        final repo = InMemoryGameRepository();
+        addTearDown(repo.dispose);
+        await repo.saveGame(testGame, GameStatus.owned, isPublic: true);
+        final vm = GameDetailsViewModel(
+          game: testGame,
+          repo: repo,
+          isAuthenticatedCheck: () => true,
+        );
+        addTearDown(vm.dispose);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(vm.isPublic, isTrue);
+        expect(await vm.saveToLibrary(isFavorite: true), isTrue);
+        expect((await repo.getGameById(testGame.id))?.isPublic, isTrue);
+        expect(await vm.saveToLibrary(isPublic: false), isTrue);
+        expect((await repo.getGameById(testGame.id))?.isPublic, isFalse);
+      },
+    );
 
     test('Deve remover jogo da biblioteca', () async {
       when(() => mockRepo.getGameById(10)).thenAnswer(
@@ -141,6 +165,7 @@ void main() {
           notes: any(named: 'notes'),
           userRating: any(named: 'userRating'),
           isFavorite: any(named: 'isFavorite'),
+          isPublic: any(named: 'isPublic'),
         ),
       ).thenAnswer((_) async {});
 
@@ -157,6 +182,7 @@ void main() {
           status: GameStatus.wishlist,
           addedAt: DateTime.now(),
           isFavorite: true,
+          isPublic: false,
         ),
       );
 
@@ -172,6 +198,7 @@ void main() {
           notes: null,
           userRating: null,
           isFavorite: true,
+          isPublic: false,
         ),
       ).called(1);
     });
