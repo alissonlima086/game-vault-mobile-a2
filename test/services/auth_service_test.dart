@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_a2/services/auth_service.dart';
 
@@ -45,34 +46,20 @@ class MockAuthService implements IAuthService {
 void main() {
   group('AppUser Model', () {
     test('Deve extrair displayName preferencialmente do name', () {
-      const user = AppUser(
-        id: '1',
-        email: 'dev@teste.com',
-        name: 'Dev Mobile',
-      );
+      const user = AppUser(id: '1', email: 'dev@teste.com', name: 'Dev Mobile');
       expect(user.displayName, equals('Dev Mobile'));
     });
 
     test('Deve utilizar prefixo do e-mail se name for nulo ou vazio', () {
-      const user1 = AppUser(
-        id: '1',
-        email: 'alisson@ufms.br',
-      );
+      const user1 = AppUser(id: '1', email: 'alisson@ufms.br');
       expect(user1.displayName, equals('alisson'));
 
-      const user2 = AppUser(
-        id: '2',
-        email: 'gamer@provedor.com',
-        name: '   ',
-      );
+      const user2 = AppUser(id: '2', email: 'gamer@provedor.com', name: '   ');
       expect(user2.displayName, equals('gamer'));
     });
 
     test('Deve retornar fallback se email e name forem vazios', () {
-      const user = AppUser(
-        id: '1',
-        email: '',
-      );
+      const user = AppUser(id: '1', email: '');
       expect(user.displayName, equals('Jogador'));
     });
   });
@@ -96,7 +83,13 @@ void main() {
     test('Deve autenticar com Google e emitir na stream', () async {
       expectLater(
         service.authStateChanges,
-        emits(isA<AppUser>().having((u) => u.email, 'email', 'aluno@universidade.edu.br')),
+        emits(
+          isA<AppUser>().having(
+            (u) => u.email,
+            'email',
+            'aluno@universidade.edu.br',
+          ),
+        ),
       );
 
       final success = await service.signInWithGoogle();

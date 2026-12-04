@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_a2/models/catalog.dart';
 import 'package:mobile_a2/models/game.dart';
 import 'package:mobile_a2/repositories/game_repository.dart';
 import 'package:mobile_a2/services/igdb_service.dart';
@@ -18,6 +19,21 @@ class MockRecommendationService implements IIgdbService {
 
   @override
   Future<List<Game>> getDiscoverGames({int limit = 12}) async => [];
+
+  @override
+  Future<List<Game>> getCatalog({
+    required CatalogFilters filters,
+    required int maxYear,
+    int offset = 0,
+    int limit = 24,
+  }) async => [];
+
+  @override
+  Future<CatalogFilterOptions> getCatalogFilterOptions() async =>
+      const CatalogFilterOptions();
+
+  @override
+  Future<GameExtras?> getGameExtras(int gameId) async => null;
 
   @override
   Future<List<Game>> getGamesByIds(List<int> ids) async {

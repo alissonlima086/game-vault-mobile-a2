@@ -67,10 +67,7 @@ void main() {
     });
 
     test('Deve emitir atualizações no stream de libraryChanges', () async {
-      expectLater(
-        repository.libraryChanges,
-        emits(hasLength(1)),
-      );
+      expectLater(repository.libraryChanges, emits(hasLength(1)));
 
       await repository.saveGame(sampleGame, GameStatus.wishlist);
     });

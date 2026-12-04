@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/catalog.dart';
 import '../models/game.dart';
 
 /// Exception para erros de consulta
@@ -75,6 +76,22 @@ abstract class IIgdbService {
   });
   Future<List<Game>> getGamesByIds(List<int> ids);
   Future<List<Game>> getDiscoverGames({int limit = 12});
+
+  /// Lista paginada do catálogo, com filtros e ordenação.
+  Future<List<Game>> getCatalog({
+    required CatalogFilters filters,
+    required int maxYear,
+    int offset = 0,
+    int limit = 24,
+  });
+
+  /// Opções disponíveis nos filtros do catálogo (gêneros, plataformas...).
+  Future<CatalogFilterOptions> getCatalogFilterOptions();
+
+  /// Informações extras de um jogo (produtoras, tempo para zerar, mídia...).
+  /// Retorna `null` se o serviço não conseguir fornecê-las.
+  Future<GameExtras?> getGameExtras(int gameId);
+
   bool get isFallbackMode => false;
 }
 
@@ -352,6 +369,99 @@ class IgdbService implements IIgdbService {
     _isFallbackMode = true;
     final games = List<Game>.of(_curatedRealGames)..shuffle();
     return games.take(safeLimit).toList();
+  }
+
+  /// Chama a Edge Function e devolve o corpo da resposta, ou lança [IgdbException].
+  Future<dynamic> _invokeProxy(
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw const IgdbException('Cliente Supabase não inicializado.');
+    }
+    try {
+      final response = await client.functions
+          .invoke('igdb-proxy', body: body)
+          .timeout(
+            timeout,
+            onTimeout: () => throw const IgdbException(
+              'Tempo limite esgotado ao consultar a IGDB.',
+              statusCode: 408,
+            ),
+          );
+      if (response.status == 200) return response.data;
+      throw IgdbException(
+        'Falha na resposta do servidor (HTTP ${response.status}).',
+        statusCode: response.status,
+      );
+    } on FunctionException catch (e) {
+      throw IgdbException(
+        'Erro na Edge Function: ${e.details ?? e.reasonPhrase ?? e.status}',
+        statusCode: e.status,
+        originalError: e,
+      );
+    }
+  }
+
+  @override
+  Future<List<Game>> getCatalog({
+    required CatalogFilters filters,
+    required int maxYear,
+    int offset = 0,
+    int limit = 24,
+  }) async {
+    try {
+      final data = await _invokeProxy({
+        'mode': 'catalog',
+        'limit': limit,
+        'offset': offset,
+        ...filters.toJson(maxYear: maxYear),
+      });
+      if (data is! List) {
+        // Uma versão antiga da função (sem o modo "catalog") não devolve lista.
+        throw const IgdbException(
+          'A Edge Function igdb-proxy está desatualizada. Faça o deploy novamente.',
+        );
+      }
+      _isFallbackMode = false;
+      return data
+          .whereType<Map>()
+          .map((m) => Game.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (error) {
+      if (!enableFallbackOn404) rethrow;
+      debugPrint('[IgdbService] Catálogo indisponível: $error. Usando local.');
+      _isFallbackMode = true;
+      // O catálogo local não tem paginação nem filtros: só a primeira página.
+      return offset == 0 ? _curatedRealGames.take(limit).toList() : [];
+    }
+  }
+
+  @override
+  Future<CatalogFilterOptions> getCatalogFilterOptions() async {
+    try {
+      final data = await _invokeProxy({'mode': 'filter_options'});
+      if (data is Map) {
+        return CatalogFilterOptions.fromJson(Map<String, dynamic>.from(data));
+      }
+    } catch (error) {
+      debugPrint('[IgdbService] Opções de filtro indisponíveis: $error');
+    }
+    return const CatalogFilterOptions();
+  }
+
+  @override
+  Future<GameExtras?> getGameExtras(int gameId) async {
+    try {
+      final data = await _invokeProxy({'mode': 'details', 'game_id': gameId});
+      if (data is Map && data.isNotEmpty) {
+        return GameExtras.fromJson(Map<String, dynamic>.from(data));
+      }
+    } catch (error) {
+      debugPrint('[IgdbService] Detalhes extras indisponíveis: $error');
+    }
+    return null;
   }
 
   List<Game> _findGamesByIdsFromMock(List<int> ids) {

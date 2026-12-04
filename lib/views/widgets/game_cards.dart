@@ -19,6 +19,11 @@ class GamePosterCard extends StatefulWidget {
   final Widget? trailing;
   final double width;
 
+  /// Mostra a capa limpa e, ao passar o mouse, escurece e desfoca a imagem
+  /// revelando título e subtítulo no centro. Em telas touch (sem hover) o
+  /// título continua visível na base, como no cartão padrão.
+  final bool revealOnHover;
+
   const GamePosterCard({
     super.key,
     required this.game,
@@ -28,6 +33,7 @@ class GamePosterCard extends StatefulWidget {
     this.topRight,
     this.trailing,
     this.width = kPosterWidth,
+    this.revealOnHover = false,
   });
 
   @override
@@ -47,114 +53,137 @@ class _GamePosterCardState extends State<GamePosterCard> {
     final game = widget.game;
     final subtitle = widget.subtitle;
     final trailing = widget.trailing;
+    final isDesktop = switch (Theme.of(context).platform) {
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows => true,
+      _ => false,
+    };
+    final reveal = widget.revealOnHover && isDesktop;
 
     // O destaque muda só borda, sombra e o zoom da imagem dentro do recorte,
     // para não deslocar o layout ao redor.
-    return MouseRegion(
-      cursor: widget.onTap != null
-          ? SystemMouseCursors.click
-          : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: duration,
-        curve: Curves.easeOut,
-        width: widget.width,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: _hovered ? colorScheme.primary : colorScheme.outlineVariant,
+    return RepaintBoundary(
+      child: MouseRegion(
+        cursor: widget.onTap != null
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOut,
+          width: widget.width,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _hovered
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant,
+            ),
+            boxShadow: [
+              if (_hovered && !reveal)
+                BoxShadow(
+                  color: colorScheme.primary.withAlpha(70),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+            ],
           ),
-          boxShadow: [
-            if (_hovered)
-              BoxShadow(
-                color: colorScheme.primary.withAlpha(70),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(13),
-          child: Material(
-            color: colorScheme.surfaceContainerHigh,
-            child: InkWell(
-              onTap: widget.onTap,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedScale(
-                    scale: _hovered ? 1.06 : 1,
-                    duration: duration,
-                    curve: Curves.easeOut,
-                    child: game.coverUrl != null
-                        ? Image.network(
-                            game.coverUrl!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const CoverPlaceholder(),
-                          )
-                        : const CoverPlaceholder(),
-                  ),
-                  // Gradiente para garantir contraste do texto sobre a capa.
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0.45, 1],
-                        colors: [Colors.transparent, Color(0xE6000000)],
-                      ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(13),
+            child: Material(
+              color: colorScheme.surfaceContainerHigh,
+              child: InkWell(
+                onTap: widget.onTap,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedScale(
+                      scale: _hovered && !reveal ? 1.06 : 1,
+                      duration: duration,
+                      curve: Curves.easeOut,
+                      child: game.coverUrl != null
+                          ? Image.network(
+                              game.coverUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const CoverPlaceholder(),
+                            )
+                          : const CoverPlaceholder(),
                     ),
-                  ),
-                  if (widget.topLeft != null)
-                    Positioned(top: 8, left: 8, child: widget.topLeft!),
-                  if (widget.topRight != null)
-                    Positioned(top: 8, right: 8, child: widget.topRight!),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 10,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          game.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            height: 1.2,
+                    // Gradiente para garantir contraste do texto sobre a capa.
+                    if (!reveal)
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0.45, 1],
+                            colors: [Colors.transparent, Color(0xE6000000)],
                           ),
                         ),
-                        if (subtitle != null || trailing != null) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              if (subtitle != null)
-                                Expanded(
-                                  child: Text(
-                                    subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFFD4D4E0),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                )
-                              else
-                                const Spacer(),
-                              ?trailing,
+                      ),
+                    if (widget.topLeft != null)
+                      Positioned(top: 8, left: 8, child: widget.topLeft!),
+                    if (widget.topRight != null)
+                      Positioned(top: 8, right: 8, child: widget.topRight!),
+                    if (reveal)
+                      Positioned.fill(
+                        child: _HoverReveal(
+                          visible: _hovered,
+                          duration: duration,
+                          title: game.name,
+                          subtitle: subtitle,
+                        ),
+                      ),
+                    if (!reveal)
+                      Positioned(
+                        left: 10,
+                        right: 10,
+                        bottom: 10,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              game.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                height: 1.2,
+                              ),
+                            ),
+                            if (subtitle != null || trailing != null) ...[
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  if (subtitle != null)
+                                    Expanded(
+                                      child: Text(
+                                        subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFFD4D4E0),
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    const Spacer(),
+                                  ?trailing,
+                                ],
+                              ),
                             ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -417,6 +446,84 @@ class _AddGameCardState extends State<AddGameCard> {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Camada com degradê escuro e título/data na base, que aparece no hover.
+/// Sem blur: só opacidade sobre um degradê, que é barato de pintar.
+class _HoverReveal extends StatelessWidget {
+  final bool visible;
+  final Duration duration;
+  final String title;
+  final String? subtitle;
+
+  const _HoverReveal({
+    required this.visible,
+    required this.duration,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: duration,
+        curve: Curves.easeOut,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.2, 1],
+              colors: [Color(0x33000000), Color(0xF2000000)],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    height: 1.2,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 13,
+                        color: Color(0xFFD4D4E0),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          color: Color(0xFFD4D4E0),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

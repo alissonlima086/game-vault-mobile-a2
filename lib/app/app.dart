@@ -26,6 +26,7 @@ class MobileA2App extends StatefulWidget {
 
 class _MobileA2AppState extends State<MobileA2App> {
   late final SearchViewModel _searchViewModel;
+  late final CatalogViewModel _catalogViewModel;
   late final LibraryViewModel _libraryViewModel;
   AuthViewModel? _authViewModel;
   bool _ownsAuthViewModel = false;
@@ -34,6 +35,7 @@ class _MobileA2AppState extends State<MobileA2App> {
   void initState() {
     super.initState();
     _searchViewModel = SearchViewModel(service: widget.igdbService);
+    _catalogViewModel = CatalogViewModel(service: widget.igdbService);
     _libraryViewModel = LibraryViewModel(repo: widget.gameRepository);
 
     if (widget.authViewModel != null) {
@@ -63,6 +65,7 @@ class _MobileA2AppState extends State<MobileA2App> {
       _authViewModel?.dispose();
     }
     _searchViewModel.dispose();
+    _catalogViewModel.dispose();
     _libraryViewModel.dispose();
     super.dispose();
   }
@@ -82,6 +85,7 @@ class _MobileA2AppState extends State<MobileA2App> {
         igdbService: widget.igdbService,
         gameRepository: widget.gameRepository,
         searchViewModel: _searchViewModel,
+        catalogViewModel: _catalogViewModel,
         libraryViewModel: _libraryViewModel,
         authViewModel: _authViewModel,
       ),

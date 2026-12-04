@@ -82,7 +82,7 @@ void main() {
       final success = await vm.saveToLibrary(notes: 'Excelente jogo');
       expect(success, isTrue);
       expect(vm.isInLibrary, isTrue);
-      expect(vm.feedbackMessage, contains('criado'));
+      expect(vm.feedbackMessage, contains('adicionado'));
       expect(vm.selectedRating, 9);
       verify(
         () => mockRepo.saveGame(

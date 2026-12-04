@@ -47,6 +47,9 @@ class Game {
   final List<String> platforms;
   final List<int> similarGames;
 
+  /// Tipo do jogo na IGDB (8 = remake, 9 = remaster...). Só vem do catálogo.
+  final int? gameType;
+
   const Game({
     required this.id,
     required this.name,
@@ -58,7 +61,15 @@ class Game {
     this.rating,
     this.platforms = const [],
     this.similarGames = const [],
+    this.gameType,
   });
+
+  /// Selo exibido sobre a capa para remakes e remasters.
+  String? get typeBadge => switch (gameType) {
+    8 => 'Remake',
+    9 => 'Remaster',
+    _ => null,
+  };
 
   /// Formatar ano de lançamento
   String get releaseYear {
@@ -184,6 +195,7 @@ class Game {
       rating: resolvedRating,
       platforms: resolvedPlatforms,
       similarGames: resolvedSimilar,
+      gameType: (json['game_type'] as num?)?.toInt(),
     );
   }
 
@@ -199,6 +211,7 @@ class Game {
       'rating': rating,
       'platforms': platforms,
       'similar_games': similarGames,
+      if (gameType != null) 'game_type': gameType,
     };
   }
 
@@ -230,6 +243,7 @@ class Game {
     double? rating,
     List<String>? platforms,
     List<int>? similarGames,
+    int? gameType,
   }) {
     return Game(
       id: id ?? this.id,
@@ -242,6 +256,7 @@ class Game {
       rating: rating ?? this.rating,
       platforms: platforms ?? this.platforms,
       similarGames: similarGames ?? this.similarGames,
+      gameType: gameType ?? this.gameType,
     );
   }
 }
@@ -258,6 +273,9 @@ class LibraryEntry {
   final int? userRating;
   final bool isFavorite;
 
+  /// Se a avaliação e as anotações aparecem para outros usuários.
+  final bool isPublic;
+
   const LibraryEntry({
     this.id,
     this.userId,
@@ -268,6 +286,7 @@ class LibraryEntry {
     this.notes,
     this.userRating,
     this.isFavorite = false,
+    this.isPublic = false,
   });
 
   LibraryEntry copyWith({
@@ -280,6 +299,7 @@ class LibraryEntry {
     String? notes,
     int? userRating,
     bool? isFavorite,
+    bool? isPublic,
   }) {
     return LibraryEntry(
       id: id ?? this.id,
@@ -291,6 +311,7 @@ class LibraryEntry {
       notes: notes ?? this.notes,
       userRating: userRating ?? this.userRating,
       isFavorite: isFavorite ?? this.isFavorite,
+      isPublic: isPublic ?? this.isPublic,
     );
   }
 
@@ -328,6 +349,7 @@ class LibraryEntry {
       notes: json['notes'] as String?,
       userRating: json['user_rating'] as int?,
       isFavorite: json['is_favorite'] as bool? ?? false,
+      isPublic: json['is_public'] as bool? ?? false,
     );
   }
 
@@ -341,6 +363,7 @@ class LibraryEntry {
       'notes': notes,
       'user_rating': userRating,
       'is_favorite': isFavorite,
+      'is_public': isPublic,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
     return map;

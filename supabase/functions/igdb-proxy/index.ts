@@ -130,6 +130,219 @@ function shuffle<T>(items: T[]): T[] {
   return result;
 }
 
+const EXTENDED_MODES = ["catalog", "filter_options", "details"];
+const MAIN_GAME_TYPES = "0,8,9,10,11";
+const CATALOG_SORTS = ["popularity", "rating", "newest", "name"];
+
+/** Converte uma lista vinda do cliente em IDs inteiros positivos (evita injeção na query). */
+function toIdList(value: unknown, max = 30): number[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v: unknown) => (typeof v === "number" ? v : parseInt(String(v), 10)))
+    .filter((n: number) => Number.isInteger(n) && n > 0)
+    .slice(0, max);
+}
+
+function toYear(value: unknown): number | null {
+  const n = typeof value === "number" ? value : parseInt(String(value), 10);
+  return Number.isInteger(n) && n >= 1950 && n <= 2100 ? n : null;
+}
+
+function igdbImage(imageId: unknown, size: string): string | null {
+  return typeof imageId === "string" && /^[a-z0-9]+$/i.test(imageId)
+    ? `https://images.igdb.com/igdb/image/upload/${size}/${imageId}.jpg`
+    : null;
+}
+
+/** Projeção de um jogo para o cliente (catálogo). */
+function formatCatalogGame(game: any) {
+  const gameType = typeof game.game_type === "number" ? game.game_type : null;
+  return {
+    id: game.id,
+    name: game.name || "Jogo sem título",
+    summary: game.summary || null,
+    storyline: null,
+    cover_url: formatCoverUrl(game.cover?.url),
+    genres: Array.isArray(game.genres)
+      ? game.genres.map((g: any) => g.name).filter(Boolean)
+      : [],
+    first_release_date: game.first_release_date
+      ? new Date(game.first_release_date * 1000).toISOString()
+      : null,
+    rating:
+      typeof game.total_rating === "number"
+        ? Math.round(game.total_rating * 10) / 10
+        : null,
+    platforms: Array.isArray(game.platforms)
+      ? game.platforms.map((p: any) => p.name).filter(Boolean)
+      : [],
+    similar_games: [],
+    game_type: gameType,
+  };
+}
+
+async function handleFilterOptions(clientId: string, accessToken: string) {
+  const load = async (endpoint: string, extraFields = "") => {
+    const rows = await fetchIgdb(
+      endpoint,
+      `fields id,name${extraFields}; sort name asc; limit 500;`,
+      clientId,
+      accessToken,
+    );
+    return Array.isArray(rows)
+      ? rows
+          .filter((r: any) => r && typeof r.id === "number" && r.name)
+          .map((r: any) => ({ id: r.id, name: r.name }))
+      : [];
+  };
+
+  const [genres, platforms, themes, gameModes, perspectives, languages] =
+    await Promise.all([
+      load("genres"),
+      load("platforms"),
+      load("themes"),
+      load("game_modes"),
+      load("player_perspectives"),
+      load("languages"),
+    ]);
+
+  return { genres, platforms, themes, game_modes: gameModes, perspectives, languages };
+}
+
+async function handleCatalog(body: any, clientId: string, accessToken: string) {
+  const limit = Math.min(Math.max(typeof body.limit === "number" ? body.limit : 24, 1), 50);
+  const offset = Math.min(Math.max(typeof body.offset === "number" ? Math.floor(body.offset) : 0, 0), 5000);
+  const sort = CATALOG_SORTS.includes(body.sort) ? body.sort : "popularity";
+
+  const where: string[] = [`game_type = (${MAIN_GAME_TYPES})`, "cover != null"];
+  const genres = toIdList(body.genres);
+  const platforms = toIdList(body.platforms);
+  const themes = toIdList(body.themes);
+  const gameModes = toIdList(body.game_modes);
+  const perspectives = toIdList(body.perspectives);
+  const languages = toIdList(body.languages);
+  if (genres.length) where.push(`genres = (${genres.join(",")})`);
+  if (platforms.length) where.push(`platforms = (${platforms.join(",")})`);
+  if (themes.length) where.push(`themes = (${themes.join(",")})`);
+  if (gameModes.length) where.push(`game_modes = (${gameModes.join(",")})`);
+  if (perspectives.length) where.push(`player_perspectives = (${perspectives.join(",")})`);
+  if (languages.length) where.push(`language_supports.language = (${languages.join(",")})`);
+
+  const yearFrom = toYear(body.year_from);
+  const yearTo = toYear(body.year_to);
+  if (yearFrom !== null) {
+    where.push(`first_release_date >= ${Math.floor(Date.UTC(yearFrom, 0, 1) / 1000)}`);
+  }
+  if (yearTo !== null) {
+    where.push(`first_release_date <= ${Math.floor(Date.UTC(yearTo, 11, 31, 23, 59, 59) / 1000)}`);
+  }
+
+  let sortClause = "sort total_rating_count desc";
+  if (sort === "rating") {
+    where.push("total_rating_count >= 10");
+    sortClause = "sort total_rating desc";
+  } else if (sort === "newest") {
+    where.push(`first_release_date <= ${Math.floor(Date.now() / 1000)}`);
+    sortClause = "sort first_release_date desc";
+  } else if (sort === "name") {
+    sortClause = "sort name asc";
+  } else {
+    where.push("total_rating_count > 0");
+  }
+
+  const rows = await fetchIgdb(
+    "games",
+    `fields id,name,summary,cover.url,genres.name,first_release_date,total_rating,platforms.name,game_type;
+     where ${where.join(" & ")};
+     ${sortClause};
+     limit ${limit};
+     offset ${offset};`,
+    clientId,
+    accessToken,
+  );
+
+  return Array.isArray(rows)
+    ? rows.filter((g: any) => g && g.name).map(formatCatalogGame)
+    : [];
+}
+
+async function handleDetails(gameId: number, clientId: string, accessToken: string) {
+  const [rows, beats] = await Promise.all([
+    fetchIgdb(
+      "games",
+      `fields involved_companies.developer,involved_companies.publisher,involved_companies.company.name,
+         game_modes.name,themes.name,player_perspectives.name,screenshots.image_id,
+         videos.video_id,videos.name,collections.name,collections.games,websites.url,
+         total_rating_count,language_supports.language.name;
+       where id = ${gameId}; limit 1;`,
+      clientId,
+      accessToken,
+    ),
+    // O tempo de jogo é opcional: falhar aqui não pode derrubar a tela de detalhes.
+    fetchIgdb(
+      "game_time_to_beats",
+      `fields hastily,normally,completely,count; where game_id = ${gameId}; limit 1;`,
+      clientId,
+      accessToken,
+    ).catch(() => []),
+  ]);
+
+  const game = Array.isArray(rows) ? rows[0] : null;
+  if (!game) return null;
+
+  const names = (list: any): string[] =>
+    Array.isArray(list) ? list.map((x: any) => x?.name).filter(Boolean) : [];
+  const companies = Array.isArray(game.involved_companies) ? game.involved_companies : [];
+  const companyNames = (role: "developer" | "publisher") => [
+    ...new Set(
+      companies
+        .filter((c: any) => c?.[role] === true && c?.company?.name)
+        .map((c: any) => c.company.name as string),
+    ),
+  ];
+
+  const collection = Array.isArray(game.collections) ? game.collections[0] : null;
+  const beat = Array.isArray(beats) ? beats[0] : null;
+  const seconds = (v: unknown) => (typeof v === "number" && v > 0 ? Math.round(v) : null);
+
+  return {
+    developers: companyNames("developer"),
+    publishers: companyNames("publisher"),
+    game_modes: names(game.game_modes),
+    themes: names(game.themes),
+    perspectives: names(game.player_perspectives),
+    languages: names(game.language_supports?.map((l: any) => l?.language)),
+    screenshots: Array.isArray(game.screenshots)
+      ? game.screenshots
+          .map((s: any) => igdbImage(s?.image_id, "t_screenshot_big"))
+          .filter(Boolean)
+      : [],
+    videos: Array.isArray(game.videos)
+      ? game.videos
+          .filter((v: any) => typeof v?.video_id === "string" && /^[\w-]{6,20}$/.test(v.video_id))
+          .map((v: any) => ({ id: v.video_id, name: v.name || "Vídeo" }))
+      : [],
+    series: collection?.name
+      ? {
+          name: collection.name,
+          game_ids: toIdList(collection.games, 40).filter((id) => id !== gameId),
+        }
+      : null,
+    websites: Array.isArray(game.websites)
+      ? game.websites.map((w: any) => w?.url).filter((u: unknown) => typeof u === "string" && u.startsWith("https://"))
+      : [],
+    rating_count: typeof game.total_rating_count === "number" ? game.total_rating_count : 0,
+    time_to_beat: beat
+      ? {
+          hastily: seconds(beat.hastily),
+          normally: seconds(beat.normally),
+          completely: seconds(beat.completely),
+          count: typeof beat.count === "number" ? beat.count : 0,
+        }
+      : null,
+  };
+}
+
 serve(async (req: Request) => {
   // Tratamento de requisições de preflight CORS
   if (req.method === "OPTIONS") {
@@ -161,12 +374,17 @@ serve(async (req: Request) => {
     let contentType = "all";
     let releasePeriod = "all";
     let withCover = false;
+    let extendedBody: any = {};
 
     if (req.method === "POST") {
       try {
         const body = await req.json();
         searchQuery = body.query || body.search || "";
         mode = body.mode === "discover" ? "discover" : "search";
+        if (EXTENDED_MODES.includes(body.mode)) {
+          mode = body.mode;
+          extendedBody = body;
+        }
         searchMode = body.search_mode === "prefix" ? "prefix" : "similarity";
         const filters = body.filters && typeof body.filters === "object"
           ? body.filters
@@ -235,6 +453,34 @@ serve(async (req: Request) => {
 
     // Obtenção do token Twitch
     const accessToken = await getTwitchAccessToken(clientId, clientSecret);
+
+    const jsonHeaders = { ...corsHeaders, "Content-Type": "application/json" };
+    if (mode === "filter_options") {
+      return new Response(JSON.stringify(await handleFilterOptions(clientId, accessToken)), {
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+    if (mode === "catalog") {
+      return new Response(JSON.stringify(await handleCatalog(extendedBody, clientId, accessToken)), {
+        status: 200,
+        headers: jsonHeaders,
+      });
+    }
+    if (mode === "details") {
+      const gameId = toIdList([extendedBody.game_id], 1)[0];
+      if (!gameId) {
+        return new Response(JSON.stringify({ error: "game_id inválido." }), {
+          status: 400,
+          headers: jsonHeaders,
+        });
+      }
+      const details = await handleDetails(gameId, clientId, accessToken);
+      return new Response(JSON.stringify(details ?? {}), {
+        status: details ? 200 : 404,
+        headers: jsonHeaders,
+      });
+    }
 
     // Descoberta não depende de um jogo-base: usa o ranking atual da própria IGDB.
     if (mode === "discover") {

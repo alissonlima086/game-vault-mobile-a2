@@ -13,6 +13,7 @@ class AppRoutes {
   static const String home = '/';
   static const String search = '/search';
   static const String library = '/library';
+  static const String catalog = '/catalog';
   static const String details = '/details';
   static const String login = '/login';
 }
@@ -27,6 +28,7 @@ class AppRouter {
     required IGameRepository gameRepository,
     required SearchViewModel searchViewModel,
     required LibraryViewModel libraryViewModel,
+    CatalogViewModel? catalogViewModel,
     AuthViewModel? authViewModel,
   }) {
     final rawName = settings.name ?? AppRoutes.home;
@@ -59,6 +61,7 @@ class AppRouter {
               igdbService: igdbService,
               gameRepository: gameRepository,
               searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
               libraryViewModel: libraryViewModel,
               authViewModel: authViewModel,
               initialIndex: 0,
@@ -74,6 +77,7 @@ class AppRouter {
               igdbService: igdbService,
               gameRepository: gameRepository,
               searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
               libraryViewModel: libraryViewModel,
               authViewModel: authViewModel,
               initialIndex: 1,
@@ -89,9 +93,26 @@ class AppRouter {
               igdbService: igdbService,
               gameRepository: gameRepository,
               searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
               libraryViewModel: libraryViewModel,
               authViewModel: authViewModel,
               initialIndex: 2,
+            ),
+          ),
+        );
+
+      case AppRoutes.catalog:
+        return MaterialPageRoute(
+          settings: const RouteSettings(name: AppRoutes.catalog),
+          builder: (context) => _selectable(
+            MainNavigationShell(
+              igdbService: igdbService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 3,
             ),
           ),
         );
@@ -126,6 +147,7 @@ class AppRouter {
                 igdbService: igdbService,
                 gameRepository: gameRepository,
                 searchViewModel: searchViewModel,
+                catalogViewModel: catalogViewModel,
                 libraryViewModel: libraryViewModel,
                 authViewModel: authViewModel,
               ),
@@ -141,6 +163,7 @@ class AppRouter {
                 igdbService: igdbService,
                 gameRepository: gameRepository,
                 searchViewModel: searchViewModel,
+                catalogViewModel: catalogViewModel,
                 libraryViewModel: libraryViewModel,
                 authViewModel: authViewModel,
                 initialIndex: 0,
@@ -159,6 +182,7 @@ class AppRouter {
               igdbService: igdbService,
               gameRepository: gameRepository,
               searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
               libraryViewModel: libraryViewModel,
               authViewModel: authViewModel,
               initialIndex: sourceIndex,
@@ -175,6 +199,7 @@ class AppRouter {
               igdbService: igdbService,
               gameRepository: gameRepository,
               searchViewModel: searchViewModel,
+              catalogViewModel: catalogViewModel,
               libraryViewModel: libraryViewModel,
               authViewModel: authViewModel,
               initialIndex: 0,
@@ -194,6 +219,7 @@ class _GameDetailsRouteLoader extends StatefulWidget {
   final IGameRepository gameRepository;
   final SearchViewModel searchViewModel;
   final LibraryViewModel libraryViewModel;
+  final CatalogViewModel? catalogViewModel;
   final AuthViewModel? authViewModel;
 
   const _GameDetailsRouteLoader({
@@ -203,6 +229,7 @@ class _GameDetailsRouteLoader extends StatefulWidget {
     required this.gameRepository,
     required this.searchViewModel,
     required this.libraryViewModel,
+    required this.catalogViewModel,
     required this.authViewModel,
   });
 
@@ -272,6 +299,7 @@ class _GameDetailsRouteLoaderState extends State<_GameDetailsRouteLoader> {
         igdbService: widget.igdbService,
         gameRepository: widget.gameRepository,
         searchViewModel: widget.searchViewModel,
+        catalogViewModel: widget.catalogViewModel,
         libraryViewModel: widget.libraryViewModel,
         authViewModel: widget.authViewModel,
         initialIndex: widget.sourceIndex,
@@ -316,6 +344,7 @@ class MainNavigationShell extends StatefulWidget {
   final IAuthService? authService;
   final AuthViewModel? authViewModel;
   final SearchViewModel? searchViewModel;
+  final CatalogViewModel? catalogViewModel;
   final LibraryViewModel? libraryViewModel;
   final int initialIndex;
   final Game? selectedGame;
@@ -327,6 +356,7 @@ class MainNavigationShell extends StatefulWidget {
     this.authService,
     this.authViewModel,
     this.searchViewModel,
+    this.catalogViewModel,
     this.libraryViewModel,
     this.initialIndex = 0,
     this.selectedGame,
@@ -339,10 +369,13 @@ class MainNavigationShell extends StatefulWidget {
 class _MainNavigationShellState extends State<MainNavigationShell> {
   late int _currentIndex;
   late final SearchViewModel _searchViewModel;
+  late final CatalogViewModel _catalogViewModel;
+  final ICommunityService _communityService = SupabaseCommunityService();
   late final LibraryViewModel _libraryViewModel;
   GameDetailsViewModel? _detailsViewModel;
   AuthViewModel? _authViewModel;
   bool _ownsSearchViewModel = false;
+  bool _ownsCatalogViewModel = false;
   bool _ownsLibraryViewModel = false;
   bool _ownsAuthViewModel = false;
   bool _attachedAuthListener = false;
@@ -357,6 +390,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     } else {
       _searchViewModel = SearchViewModel(service: widget.igdbService);
       _ownsSearchViewModel = true;
+    }
+
+    if (widget.catalogViewModel != null) {
+      _catalogViewModel = widget.catalogViewModel!;
+    } else {
+      _catalogViewModel = CatalogViewModel(service: widget.igdbService);
+      _ownsCatalogViewModel = true;
     }
 
     if (widget.libraryViewModel != null) {
@@ -385,6 +425,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         game: widget.selectedGame!,
         repo: widget.gameRepository,
         igdbService: widget.igdbService,
+        communityService: _communityService,
         isAuthenticatedCheck: _authViewModel != null
             ? () => _authViewModel!.isAuthenticated
             : null,
@@ -415,6 +456,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           game: widget.selectedGame!,
           repo: widget.gameRepository,
           igdbService: widget.igdbService,
+          communityService: _communityService,
           isAuthenticatedCheck: _authViewModel != null
               ? () => _authViewModel!.isAuthenticated
               : null,
@@ -438,6 +480,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     if (_ownsSearchViewModel) {
       _searchViewModel.dispose();
     }
+    if (_ownsCatalogViewModel) {
+      _catalogViewModel.dispose();
+    }
     if (_ownsLibraryViewModel) {
       _libraryViewModel.dispose();
     }
@@ -448,6 +493,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final String redirectRoute;
     if (widget.selectedGame != null) {
       redirectRoute = '${AppRoutes.details}?id=${widget.selectedGame!.id}';
+    } else if (_currentIndex == 3) {
+      redirectRoute = AppRoutes.catalog;
     } else if (_currentIndex == 2) {
       redirectRoute = AppRoutes.library;
     } else if (_currentIndex == 1) {
@@ -496,6 +543,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           Navigator.of(context)
               .pushNamedAndRemoveUntil(AppRoutes.library, (route) => false);
           break;
+        case 3:
+          Navigator.of(context)
+              .pushNamedAndRemoveUntil(AppRoutes.catalog, (route) => false);
+          break;
       }
       return;
     }
@@ -511,6 +562,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       case 2:
         Navigator.of(context).pushReplacementNamed(AppRoutes.library);
         break;
+      case 3:
+        Navigator.of(context).pushReplacementNamed(AppRoutes.catalog);
+        break;
     }
   }
 
@@ -524,6 +578,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         title = const Text('Pesquisar');
       case 2:
         title = const Text('Minha Biblioteca');
+      case 3:
+        title = const Text('Catálogo');
       default:
         title = Row(
           children: [
@@ -582,6 +638,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           onNavigateToSearch: () =>
               Navigator.of(context).pushReplacementNamed(AppRoutes.search),
           onNavigateToLogin: _navigateToLogin,
+        ),
+        CatalogView(
+          viewModel: _catalogViewModel,
+          onGameSelected: _navigateToDetails,
         ),
       ];
       content = screens[_currentIndex];
@@ -653,6 +713,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       icon: Icons.collections_bookmark_outlined,
       selectedIcon: Icons.collections_bookmark,
       label: 'Biblioteca',
+    ),
+    (
+      icon: Icons.grid_view_outlined,
+      selectedIcon: Icons.grid_view,
+      label: 'Catálogo',
     ),
   ];
 

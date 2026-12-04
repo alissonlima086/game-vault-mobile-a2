@@ -198,7 +198,7 @@ class LibraryView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               hasAnyGame
-                  ? 'Nenhum jogo corresponde aos filtros selecionados. Remova um filtro ou altere o log de um jogo.'
+                  ? 'Nenhum jogo corresponde aos filtros selecionados. Remova um filtro ou altere o status de um jogo.'
                   : 'Pesquise jogos da IGDB e adicione-os à sua biblioteca para começar a organizar sua coleção.',
               textAlign: TextAlign.center,
               style: TextStyle(color: colorScheme.onSurfaceVariant),

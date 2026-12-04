@@ -225,7 +225,7 @@ class _HomeViewState extends State<HomeView> {
       badgeIcon: Icons.local_fire_department,
       badgeLabel: gameName == null ? 'Em alta agora' : 'Em alta · $gameName',
       title: 'Descubra seu próximo jogo',
-      description: 'Explore o catálogo livremente. Entre somente quando quiser criar logs, avaliar e sincronizar sua biblioteca.',
+      description: 'Explore o catálogo livremente. Entre somente quando quiser avaliar jogos e sincronizar sua biblioteca.',
       primaryAction: _HeroAction(
         label: 'Entrar',
         icon: Icons.login,
