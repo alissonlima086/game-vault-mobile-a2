@@ -43,7 +43,6 @@ void main() {
 
   setUp(() {
     igdb = _MockIgdbService();
-    when(() => igdb.isFallbackMode).thenReturn(false);
     when(() => igdb.getDiscoverGames(limit: any(named: 'limit')))
         .thenAnswer((_) async => popular);
     repo = InMemoryGameRepository();

@@ -29,7 +29,7 @@ class PersonalizedRecommendationsService
 
     final List<dynamic> response = await client
         .from('user_recommendations')
-        .select('score,generated_at,game:games(*)')
+        .select('score,generated_at,game:games(id,name,cover_url,raw_data)')
         .order('score', ascending: false)
         .order('generated_at', ascending: false)
         .limit(limit.clamp(1, 50));

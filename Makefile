@@ -12,7 +12,7 @@ else
   EXEC := nix develop -c
 endif
 
-.PHONY: help up down status logs dev run-android test check analyze build-web build-apk clean
+.PHONY: help up down status logs dev run-android test test-e2e check analyze build-web build-apk clean
 
 # Ajuda padrão com a lista de comandos
 help:
@@ -29,6 +29,7 @@ help:
 	@echo ""
 	@echo "Qualidade e Compilação:"
 	@echo "  make test        Executa toda a suíte de testes unitários e de widgets"
+	@echo "  make test-e2e    Executa os testes end-to-end no Chromium"
 	@echo "  make check       Executa a análise estática (flutter analyze)"
 	@echo "  make build-web   Compila a versão para Web em build/web"
 	@echo "  make build-apk   Compila o APK Android (Debug)"
@@ -115,6 +116,12 @@ run-android:
 test:
 	@echo "Executando testes automatizados..."
 	$(EXEC) flutter test
+
+# Executa os testes end-to-end no Chromium disponibilizado pelo ambiente Nix.
+test-e2e:
+	@echo "Executando testes end-to-end..."
+	$(EXEC) npm --prefix e2e install
+	$(EXEC) npm --prefix e2e test
 
 # Executa análise estática
 check analyze:

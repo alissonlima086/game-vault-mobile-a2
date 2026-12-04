@@ -15,11 +15,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     locale: 'pt-BR',
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : undefined,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  // Sobe o app se ainda não estiver rodando (reaproveita o `make up`).
+  // Compila antes de servir para evitar que o web-server responda com uma
+  // página vazia durante o primeiro build Flutter.
   webServer: {
-    command: 'cd .. && flutter run -d web-server --web-port=3000 --web-hostname=localhost',
+    command:
+      'cd .. && flutter build web && python3 -m http.server 3000 --bind localhost --directory build/web',
     url: baseURL,
     reuseExistingServer: true,
     timeout: 240_000,

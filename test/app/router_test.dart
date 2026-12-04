@@ -10,11 +10,29 @@ import 'package:mocktail/mocktail.dart';
 
 class MockIgdbService extends Mock implements IIgdbService {}
 
+class GuestAuthService implements IAuthService {
+  @override
+  Stream<AppUser?> get authStateChanges => Stream.value(null);
+
+  @override
+  AppUser? get currentUser => null;
+
+  @override
+  bool get isAuthenticated => false;
+
+  @override
+  Future<bool> signInWithGoogle() async => true;
+
+  @override
+  Future<void> signOut() async {}
+}
+
 void main() {
   late MockIgdbService mockService;
   late InMemoryGameRepository gameRepository;
   late SearchViewModel searchViewModel;
   late LibraryViewModel libraryViewModel;
+  late AuthViewModel authViewModel;
 
   setUpAll(() {
     registerFallbackValue(<int>[]);
@@ -22,15 +40,16 @@ void main() {
 
   setUp(() {
     mockService = MockIgdbService();
-    when(() => mockService.isFallbackMode).thenReturn(false);
     gameRepository = InMemoryGameRepository();
     searchViewModel = SearchViewModel(service: mockService);
     libraryViewModel = LibraryViewModel(repo: gameRepository);
+    authViewModel = AuthViewModel(authService: GuestAuthService());
   });
 
   tearDown(() {
     searchViewModel.dispose();
     libraryViewModel.dispose();
+    authViewModel.dispose();
     gameRepository.dispose();
   });
 
@@ -42,6 +61,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(routeHome.settings.name, AppRoutes.home);
@@ -52,6 +72,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(routeAlias.settings.name, AppRoutes.home);
@@ -64,6 +85,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(route.settings.name, AppRoutes.search);
@@ -76,6 +98,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(route.settings.name, AppRoutes.library);
@@ -88,6 +111,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(route.settings.name, '/login?redirect=%2Fdetails%3Fid%3D123');
@@ -105,6 +129,7 @@ void main() {
         gameRepository: gameRepository,
         searchViewModel: searchViewModel,
         libraryViewModel: libraryViewModel,
+        authViewModel: authViewModel,
       );
 
       expect(route.settings.name, '${AppRoutes.details}?id=123');
@@ -133,6 +158,7 @@ void main() {
           gameRepository: gameRepository,
           searchViewModel: searchViewModel,
           libraryViewModel: libraryViewModel,
+          authViewModel: authViewModel,
         ) as MaterialPageRoute;
 
         await tester.pumpWidget(
@@ -144,6 +170,61 @@ void main() {
         expect(find.text('Jogo #123'), findsNothing);
         expect(find.byType(NavigationBar), findsOneWidget);
         verify(() => mockService.getGamesByIds(any())).called(1);
+      },
+    );
+
+    testWidgets(
+      'A aba Pesquisa remove toda a pilha de detalhes de jogos similares',
+      (tester) async {
+        final navigatorKey = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: navigatorKey,
+            routes: {
+              AppRoutes.search: (_) => MainNavigationShell(
+                igdbService: mockService,
+                gameRepository: gameRepository,
+                searchViewModel: searchViewModel,
+                libraryViewModel: libraryViewModel,
+                authViewModel: authViewModel,
+                initialIndex: 1,
+              ),
+            },
+            home: MainNavigationShell(
+              igdbService: mockService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 1,
+              selectedGame: const Game(id: 1, name: 'Primeiro jogo'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        navigatorKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => MainNavigationShell(
+              igdbService: mockService,
+              gameRepository: gameRepository,
+              searchViewModel: searchViewModel,
+              libraryViewModel: libraryViewModel,
+              authViewModel: authViewModel,
+              initialIndex: 1,
+              selectedGame: const Game(id: 2, name: 'Jogo similar'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Pesquisa').last);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SearchView), findsOneWidget);
+        expect(navigatorKey.currentState!.canPop(), isFalse);
+        expect(find.text('Primeiro jogo'), findsNothing);
+        expect(find.text('Jogo similar'), findsNothing);
       },
     );
   });

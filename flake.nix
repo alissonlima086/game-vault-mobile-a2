@@ -82,6 +82,9 @@
           pkgs.zip
           pkgs.pkg-config
           pkgs.gnumake
+          pkgs.nodejs_24
+          pkgs.chromium
+          pkgs.python3
           pkgs.supabase-cli
 
           # Scripts utilitários
@@ -93,6 +96,7 @@
         ANDROID_HOME = "${androidSdk}/libexec/android-sdk";
         ANDROID_SDK_ROOT = "${androidSdk}/libexec/android-sdk";
         JAVA_HOME = "${jdk}";
+        PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = "${pkgs.chromium}/bin/chromium";
 
         shellHook = ''
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$PATH"

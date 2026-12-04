@@ -79,7 +79,7 @@ class SupabaseAuthService implements IAuthService {
     // Na Web, retorna para a própria rota /login, preservando o destino solicitado.
     final redirectTo = kIsWeb
         ? Uri.base.toString()
-        : 'br.edu.exemplo.auth://login-callback/';
+        : 'br.edu.exemplo.zvault://login-callback/';
 
     try {
       if (kIsWeb) {

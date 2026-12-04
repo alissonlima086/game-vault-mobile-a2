@@ -16,7 +16,6 @@ class SearchViewModel extends ChangeNotifier {
   String? _errorMessage;
   String _currentQuery = '';
   IgdbSearchFilters _filters = const IgdbSearchFilters();
-  IgdbSearchMode _currentSearchMode = IgdbSearchMode.similarity;
   Timer? _debounce;
   int _requestGeneration = 0;
   bool _isRefreshing = false;
@@ -33,7 +32,6 @@ class SearchViewModel extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
   bool get isSearching => isLoading || isRefreshing;
   bool get hasResults => _state == SearchState.success && _results.isNotEmpty;
-  bool get isFallbackMode => _igdbService.isFallbackMode == true;
 
   /// Validador síncrono para o campo de formulário.
   String? validateQuery(String? value) {
@@ -50,13 +48,9 @@ class SearchViewModel extends ChangeNotifier {
   }
 
   /// Executa a busca na IGDB através do serviço.
-  Future<void> search(String query) =>
-      _runSearch(query, searchMode: IgdbSearchMode.similarity);
+  Future<void> search(String query) => _runSearch(query);
 
-  Future<void> _runSearch(
-    String query, {
-    required IgdbSearchMode searchMode,
-  }) async {
+  Future<void> _runSearch(String query) async {
     _debounce?.cancel();
     final validation = validateQuery(query);
     if (validation != null) {
@@ -69,9 +63,7 @@ class SearchViewModel extends ChangeNotifier {
     final trimmed = query.trim();
     final requestGeneration = ++_requestGeneration;
     _currentQuery = trimmed;
-    _currentSearchMode = searchMode;
-    final cacheKey =
-        '${trimmed.toLowerCase()}|${_filters.cacheKey}|${searchMode.name}';
+    final cacheKey = '${trimmed.toLowerCase()}|${_filters.cacheKey}';
     final cachedGames = _cache[cacheKey];
     if (cachedGames != null) {
       _results = cachedGames;
@@ -91,11 +83,7 @@ class SearchViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final games = await _igdbService.searchGames(
-        trimmed,
-        filters: _filters,
-        searchMode: searchMode,
-      );
+      final games = await _igdbService.searchGames(trimmed, filters: _filters);
       if (requestGeneration != _requestGeneration) return;
       _results = games;
       _cache[cacheKey] = games;
@@ -139,7 +127,7 @@ class SearchViewModel extends ChangeNotifier {
     }
 
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      _runSearch(trimmed, searchMode: IgdbSearchMode.similarity);
+      _runSearch(trimmed);
     });
   }
 
@@ -148,7 +136,7 @@ class SearchViewModel extends ChangeNotifier {
     _filters = filters;
     notifyListeners();
     if (_currentQuery.length >= 2) {
-      await _runSearch(_currentQuery, searchMode: _currentSearchMode);
+      await _runSearch(_currentQuery);
     }
   }
 
@@ -161,7 +149,6 @@ class SearchViewModel extends ChangeNotifier {
     _results = [];
     _errorMessage = null;
     _currentQuery = '';
-    _currentSearchMode = IgdbSearchMode.similarity;
     notifyListeners();
   }
 

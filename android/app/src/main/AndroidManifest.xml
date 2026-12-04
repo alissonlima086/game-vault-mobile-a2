@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.intent.permission.INTERNET"/>
     <application
-        android:label="Mobile A2 - Biblioteca de Jogos"
+        android:label="ZVault"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -31,7 +31,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="br.edu.exemplo.auth"
+                    android:scheme="br.edu.exemplo.zvault"
                     android:host="login-callback" />
             </intent-filter>
         </activity>

@@ -1,11 +1,11 @@
 {
-    "name": "mobile_a2",
-    "short_name": "mobile_a2",
+    "name": "ZVault",
+    "short_name": "ZVault",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Biblioteca pessoal e descoberta de jogos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

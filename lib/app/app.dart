@@ -9,14 +9,14 @@ import 'theme.dart';
 class MobileA2App extends StatefulWidget {
   final IIgdbService igdbService;
   final IGameRepository gameRepository;
-  final IAuthService? authService;
+  final IAuthService authService;
   final AuthViewModel? authViewModel;
 
   const MobileA2App({
     super.key,
     required this.igdbService,
     required this.gameRepository,
-    this.authService,
+    required this.authService,
     this.authViewModel,
   });
 
@@ -27,7 +27,7 @@ class MobileA2App extends StatefulWidget {
 class _MobileA2AppState extends State<MobileA2App> {
   late final SearchViewModel _searchViewModel;
   late final LibraryViewModel _libraryViewModel;
-  AuthViewModel? _authViewModel;
+  late final AuthViewModel _authViewModel;
   bool _ownsAuthViewModel = false;
 
   @override
@@ -37,30 +37,28 @@ class _MobileA2AppState extends State<MobileA2App> {
     _libraryViewModel = LibraryViewModel(repo: widget.gameRepository);
 
     if (widget.authViewModel != null) {
-      _authViewModel = widget.authViewModel;
-    } else if (widget.authService != null) {
-      _authViewModel = AuthViewModel(authService: widget.authService!);
+      _authViewModel = widget.authViewModel!;
+    } else {
+      _authViewModel = AuthViewModel(authService: widget.authService);
       _ownsAuthViewModel = true;
     }
 
-    if (_authViewModel != null) {
-      _libraryViewModel.updateCurrentUser(_authViewModel!.currentUser?.id);
-      _authViewModel!.addListener(_onAuthChanged);
-    }
+    _libraryViewModel.updateCurrentUser(_authViewModel.currentUser?.id);
+    _authViewModel.addListener(_onAuthChanged);
   }
 
   void _onAuthChanged() {
     _libraryViewModel.updateCurrentUser(
-      _authViewModel?.currentUser?.id,
+      _authViewModel.currentUser?.id,
       reload: true,
     );
   }
 
   @override
   void dispose() {
-    _authViewModel?.removeListener(_onAuthChanged);
+    _authViewModel.removeListener(_onAuthChanged);
     if (_ownsAuthViewModel) {
-      _authViewModel?.dispose();
+      _authViewModel.dispose();
     }
     _searchViewModel.dispose();
     _libraryViewModel.dispose();
@@ -70,7 +68,7 @@ class _MobileA2AppState extends State<MobileA2App> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ZVault • Mobile A2',
+      title: 'ZVault',
       debugShowCheckedModeBanner: false,
       themeMode: ThemeMode.dark,
       theme: AppTheme.light,

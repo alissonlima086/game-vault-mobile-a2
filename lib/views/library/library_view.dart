@@ -7,18 +7,18 @@ import '../widgets/star_rating.dart';
 
 class LibraryView extends StatelessWidget {
   final LibraryViewModel viewModel;
-  final AuthViewModel? authViewModel;
+  final AuthViewModel authViewModel;
   final Function(Game game) onGameSelected;
   final VoidCallback onNavigateToSearch;
-  final VoidCallback? onNavigateToLogin;
+  final VoidCallback onNavigateToLogin;
 
   const LibraryView({
     super.key,
     required this.viewModel,
-    this.authViewModel,
+    required this.authViewModel,
     required this.onGameSelected,
     required this.onNavigateToSearch,
-    this.onNavigateToLogin,
+    required this.onNavigateToLogin,
   });
 
   Future<void> _showLoginRequiredDialog(BuildContext context) async {
@@ -49,11 +49,7 @@ class LibraryView extends StatelessWidget {
     );
 
     if (goToLogin == true && context.mounted) {
-      if (onNavigateToLogin != null) {
-        onNavigateToLogin!();
-      } else {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
+      onNavigateToLogin();
     }
   }
 
@@ -64,9 +60,7 @@ class LibraryView extends StatelessWidget {
 
     return Scaffold(
       body: ListenableBuilder(
-        listenable: authViewModel != null
-            ? Listenable.merge([viewModel, authViewModel!])
-            : viewModel,
+        listenable: Listenable.merge([viewModel, authViewModel]),
         builder: (context, _) {
           return Center(
             child: ConstrainedBox(
@@ -290,8 +284,7 @@ class LibraryView extends StatelessWidget {
                               icon: const Icon(Icons.more_vert, size: 20),
                               tooltip: 'Opções',
                               onSelected: (value) {
-                                if (authViewModel != null &&
-                                    !authViewModel!.isAuthenticated) {
+                                if (!authViewModel.isAuthenticated) {
                                   _showLoginRequiredDialog(context);
                                   return;
                                 }

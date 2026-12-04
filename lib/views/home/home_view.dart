@@ -17,7 +17,7 @@ import '../widgets/star_rating.dart';
 class HomeView extends StatefulWidget {
   final LibraryViewModel libraryViewModel;
   final IIgdbService igdbService;
-  final AuthViewModel? authViewModel;
+  final AuthViewModel authViewModel;
   final IPersonalizedRecommendationsService? recommendationsService;
   final VoidCallback onNavigateToSearch;
   final VoidCallback onNavigateToLibrary;
@@ -28,7 +28,7 @@ class HomeView extends StatefulWidget {
     super.key,
     required this.libraryViewModel,
     required this.igdbService,
-    this.authViewModel,
+    required this.authViewModel,
     this.recommendationsService,
     required this.onNavigateToSearch,
     required this.onNavigateToLibrary,
@@ -45,7 +45,7 @@ class _HomeViewState extends State<HomeView> {
   late final PersonalizedRecommendationsViewModel _recommendationsViewModel;
 
   LibraryViewModel get libraryViewModel => widget.libraryViewModel;
-  AuthViewModel? get authViewModel => widget.authViewModel;
+  AuthViewModel get authViewModel => widget.authViewModel;
   VoidCallback get onNavigateToSearch => widget.onNavigateToSearch;
   VoidCallback get onNavigateToLibrary => widget.onNavigateToLibrary;
   Function(Game game)? get onGameSelected => widget.onGameSelected;
@@ -59,7 +59,7 @@ class _HomeViewState extends State<HomeView> {
           widget.recommendationsService ?? PersonalizedRecommendationsService(),
     );
     widget.libraryViewModel.addListener(_syncRecommendationContext);
-    widget.authViewModel?.addListener(_syncRecommendationContext);
+    widget.authViewModel.addListener(_syncRecommendationContext);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncRecommendationContext();
     });
@@ -73,7 +73,7 @@ class _HomeViewState extends State<HomeView> {
         .join(',');
     unawaited(
       _recommendationsViewModel.sync(
-        userId: widget.authViewModel?.currentUser?.id,
+        userId: widget.authViewModel.currentUser?.id,
         favoriteCount: widget.libraryViewModel.favoriteCount,
         librarySignature: signature,
       ),
@@ -83,7 +83,7 @@ class _HomeViewState extends State<HomeView> {
   @override
   void dispose() {
     widget.libraryViewModel.removeListener(_syncRecommendationContext);
-    widget.authViewModel?.removeListener(_syncRecommendationContext);
+    widget.authViewModel.removeListener(_syncRecommendationContext);
     _discoveryViewModel.dispose();
     _recommendationsViewModel.dispose();
     super.dispose();
@@ -101,15 +101,12 @@ class _HomeViewState extends State<HomeView> {
           libraryViewModel,
           _discoveryViewModel,
           _recommendationsViewModel,
-          ?authViewModel,
+          authViewModel,
         ]),
         builder: (context, _) {
-          // Sem um serviço de autenticação configurado, mantém o modo local.
-          final isAuthenticated =
-              authViewModel == null || authViewModel?.isAuthenticated == true;
+          final isAuthenticated = authViewModel.isAuthenticated;
           final personalized =
-              authViewModel?.isAuthenticated == true &&
-              libraryViewModel.favoriteCount > 0;
+              isAuthenticated && libraryViewModel.favoriteCount > 0;
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -760,7 +757,9 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     if (_count < 2 || MediaQuery.of(context).disableAnimations) return;
     _timer = Timer.periodic(_HeroCarousel.interval, (_) {
       // Não gira com o mouse em cima nem quando outra tela cobre a Home.
-      if (!mounted || _hovered || !TickerMode.of(context)) return;
+      if (!mounted || _hovered || !TickerMode.valuesOf(context).enabled) {
+        return;
+      }
       _go(_index + 1, restart: false);
     });
   }

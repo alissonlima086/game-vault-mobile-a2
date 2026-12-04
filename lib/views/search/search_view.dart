@@ -149,49 +149,6 @@ class _SearchViewState extends State<SearchView> {
 
               _buildFilterBar(context),
 
-              // Banner informativo de modo demonstrativo (se a Edge Function não estiver no ar)
-              ListenableBuilder(
-                listenable: widget.viewModel,
-                builder: (context, _) {
-                  if (!widget.viewModel.isFallbackMode) {
-                    return const SizedBox.shrink();
-                  }
-                  return Container(
-                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.secondaryContainer.withAlpha(100),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colorScheme.secondary.withAlpha(60),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 20,
-                          color: colorScheme.secondary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Modo Demonstrativo: Exibindo catálogo de sugestões de jogos.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-
               // Área de Estados Reativos
               Expanded(
                 child: ListenableBuilder(
@@ -227,7 +184,6 @@ class _SearchViewState extends State<SearchView> {
         final activeCount = [
           filters.contentType != IgdbContentType.all,
           filters.releasePeriod != IgdbReleasePeriod.all,
-          filters.withCover,
         ].where((active) => active).length;
 
         return Padding(
@@ -251,7 +207,6 @@ class _SearchViewState extends State<SearchView> {
   Future<void> _showFilters(BuildContext context) async {
     var contentType = widget.viewModel.filters.contentType;
     var releasePeriod = widget.viewModel.filters.releasePeriod;
-    var withCover = widget.viewModel.filters.withCover;
 
     final selected = await showModalBottomSheet<IgdbSearchFilters>(
       context: context,
@@ -329,15 +284,6 @@ class _SearchViewState extends State<SearchView> {
                     }
                   },
                 ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Somente jogos com capa'),
-                  value: withCover,
-                  onChanged: (value) {
-                    setModalState(() => withCover = value);
-                  },
-                ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -353,7 +299,6 @@ class _SearchViewState extends State<SearchView> {
                         IgdbSearchFilters(
                           contentType: contentType,
                           releasePeriod: releasePeriod,
-                          withCover: withCover,
                         ),
                       ),
                       child: const Text('Aplicar'),
@@ -493,32 +438,6 @@ class _SearchViewState extends State<SearchView> {
               icon: const Icon(Icons.refresh),
               label: const Text('Limpar busca'),
             ),
-            if (widget.viewModel.isFallbackMode) ...[
-              const SizedBox(height: 16),
-              Container(
-                constraints: const BoxConstraints(maxWidth: 500),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest.withAlpha(100),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: colorScheme.outlineVariant.withAlpha(80),
-                  ),
-                ),
-                child: Text(
-                  'Dica: No momento está ativo o catálogo demonstrativo. Tente pesquisar por títulos como "Zelda", "Mario", "Witcher", "Elden Ring" ou "Cyberpunk".',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                    height: 1.4,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),
